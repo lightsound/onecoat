@@ -12,7 +12,10 @@ const list = (dir: string): string[] =>
     .map((e) => `${path.join(e.parentPath, e.name)} ${fs.statSync(path.join(e.parentPath, e.name)).mtimeMs}`)
     .sort();
 const before = list(target);
-type Said = { t: string; url: string; port: number; why?: string };
+type Said = { t: string; port: number; secret: string; why?: string };
+/** 枠の住所の名前を付けて取りに行く（このテストの機械は x.localhost を引けないことがあるので、127.0.0.1 に名前を添える） */
+const get = (said: Said, frame: string, p: string, host = `${frame}-${said.secret}.localhost:${said.port}`) =>
+  fetch(`http://127.0.0.1:${said.port}/${p}`, { headers: { host } });
 const host = path.join(here, "host.mjs");
 const env = { ...process.env, VITE_FROM_PARENT: "value-from-parent" };
 const child = Bun.spawn(["node", host, target, cache], { stdin: "pipe", stdout: "pipe", stderr: "inherit", env });
@@ -20,7 +23,7 @@ const child = Bun.spawn(["node", host, target, cache], { stdin: "pipe", stdout: 
 const firstSaid = async (out: ReadableStream<Uint8Array>): Promise<Said> => {
   const lines = (await new Response(out).text()).split("\n");
   for (const l of lines) if (l.startsWith('{"t":')) return JSON.parse(l) as Said;
-  return { t: "none", url: "", port: 0 };
+  return { t: "none", port: 0, secret: "" };
 };
 const firstLine = async (): Promise<Said> => {
   const reader = child.stdout.getReader();
@@ -32,7 +35,7 @@ const firstLine = async (): Promise<Said> => {
       return JSON.parse(hit) as Said;
     }
     const { value, done } = await reader.read();
-    if (done) return { t: "none", url: "", port: 0 };
+    if (done) return { t: "none", port: 0, secret: "" };
     text += new TextDecoder().decode(value);
   }
 };
@@ -40,25 +43,33 @@ const up = await firstLine();
 afterAll(() => {
   fs.rmSync(cache, { recursive: true, force: true });
 });
-test("相手のVite+を外から起こし、秘密の名前の入った住所で画面を返す", async () => {
+test("相手のVite+を外から起こし、枠の名前と秘密の名前の入った住所で画面を返す", async () => {
   expect(up.t).toBe("up");
-  expect(up.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[\w-]{24}\/$/);
-  const page = await fetch(up.url);
-  expect(page.status).toBe(200);
-  expect(await page.text()).toContain('<div id="app">');
-  const code = await fetch(`${up.url}src/main.tsx`);
+  expect(up.secret).toMatch(/^[0-9a-f]{32}$/);
+  for (const frame of ["a", "b", "screen12"]) {
+    const page = await get(up, frame, "");
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain('<div id="app">');
+  }
+  const code = await get(up, "a", "src/main.tsx");
   expect(code.status).toBe(200);
   expect(await code.text()).toContain("fixture");
 });
 test("秘密の名前を知らない相手には、何も返さない", async () => {
-  for (const p of ["", "src/main.tsx", "@vite/client", "wrong-name/"]) {
-    const r = await fetch(`http://127.0.0.1:${up.port}/${p}`);
-    expect(r.status).toBe(403);
-  }
+  const wrong = "0".repeat(32);
+  const hosts = [
+    `127.0.0.1:${up.port}`,
+    `localhost:${up.port}`,
+    `a-${wrong}.localhost:${up.port}`,
+    `${up.secret}.localhost:${up.port}`,
+    `a-${up.secret}.localhost.example.com`,
+    `a.b-${up.secret}.localhost:${up.port}`,
+  ];
+  for (const host of hosts) for (const p of ["", "src/main.tsx", "@vite/client"]) expect((await get(up, "a", p, host)).status).toBe(403);
 });
 test("エディターを開く命令は、秘密の名前を知っていても止める", async () => {
   for (const name of ["__open-in-editor", "__OPEN-IN-EDITOR", "__open-in-%65ditor", "__Inspect/", "__open%2Din%2Deditor"]) {
-    const r = await fetch(`${up.url}${name}?file=src/main.tsx`);
+    const r = await get(up, "a", `${name}?file=src/main.tsx`);
     expect(r.status).toBe(403);
   }
 });
@@ -78,7 +89,7 @@ test("相手の .env のファイルと、親から来た VITE_ の値を、画�
   }
   const said = JSON.parse(text.split("\n").find((l) => l.startsWith('{"t":')) ?? "{}") as Said;
   expect(said.t).toBe("up");
-  const code = await (await fetch(`${said.url}src/main.tsx`)).text();
+  const code = await (await get(said, "a", "src/main.tsx")).text();
   p.stdin.end();
   expect(code).toContain("import.meta.env");
   expect(code).not.toContain("value-from-env-file");

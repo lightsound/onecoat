@@ -1,7 +1,9 @@
 // 映すアプリの Vite+ を、外から起こす小さなプログラム（3番、15番）。相手のリポジトリの Node で動く。
 // 相手のファイルは1つも変えない。設定は相手の物をそのまま読み、ここで足す物は外から差す。
 // 使い方: node mirror/host.mjs 相手の場所 控えの場所
-// 起きたら {"t":"up","url":…,"port":…} を1行で出す。相手の設定が先に何か書き出すことがあるので、読む側は t の付いた行だけを拾う。
+// 起きたら {"t":"up","port":…,"secret":…} を1行で出す。枠の住所は http://枠の名前-秘密の名前.localhost:番号/ 。
+// 枠ごとに名前を変えるのは、同じ住所の画面どうしは、1枚が固まると一緒に固まるから（Macで試した。docs/unverified.md の M-1）。
+//相手の設定が先に何か書き出すことがあるので、読む側は t の付いた行だけを拾う。
 // 入力（stdin）が閉じたら止まる（親が落ちたら、残らない）。
 // 相手の .env のファイルと、親から来た VITE_ の値は渡さない（本番の値が画面に入らないように。10番）。
 import { randomBytes } from "node:crypto";
@@ -30,7 +32,9 @@ function findVitePlus(from) {
 
 /** 秘密の名前を知らない相手には、何も返さない。エディターを開く命令は、知っていても止める（15番） */
 function guard(secret) {
-  const knows = (q) => (q.url ?? "").startsWith(`/${secret}/`);
+  // 住所の名前が「枠の名前-秘密の名前.localhost」の相手だけを通す
+  const mine = new RegExp(`^[a-z0-9]{1,20}-${secret}\\.localhost(:\\d+)?$`);
+  const knows = (q) => mine.test(q.headers.host ?? "");
   return {
     name: "onecoat-guard",
     enforce: "pre",
@@ -81,13 +85,13 @@ const found = findVitePlus(root);
 if (!found) fail("相手のリポジトリに Vite+ が入っていない");
 
 const { createServer } = await import(pathToFileURL(found.entry).href);
-const secret = randomBytes(18).toString("base64url");
+// 住所の名前に入れるので、小文字と数字だけ
+const secret = randomBytes(16).toString("hex");
 // 設定が process.cwd() を使っていても、相手の場所を指すようにする
 process.chdir(root);
 for (const k of Object.keys(process.env)) if (k.startsWith("VITE_")) delete process.env[k];
 const server = await createServer({
   root,
-  base: `/${secret}/`,
   cacheDir,
   envDir: false,
   clearScreen: false,
@@ -97,7 +101,7 @@ const server = await createServer({
 }).catch((e) => fail(`Vite+ を起こせない: ${e?.message ?? e}`));
 await server.listen();
 const { port } = server.httpServer.address();
-say({ t: "up", url: `http://127.0.0.1:${port}/${secret}/`, port, vitePlus: found.version });
+say({ t: "up", port, secret, vitePlus: found.version });
 
 process.stdin.resume();
 process.stdin.on("end", () => {
