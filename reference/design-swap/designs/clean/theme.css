@@ -1,0 +1,8 @@
+@import "@fontsource-variable/inter";
+@theme {
+  --font-sans: "Inter Variable", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", sans-serif;
+  --color-page: #f6f6f3; --color-panel: #ffffff; --color-ink: #1c1d21; --color-sub: #646770; --color-line: #d5d6d1;
+  --color-accent: #0f6b4f; --color-accent-ink: #ffffff; --color-soft: #e3f1ea; --color-alert: #a4311c;
+  --radius-box: 10px; --radius-button: 8px; --shadow-box: 0 1px 2px rgb(0 0 0 / .08);
+  --spacing-icon: 1.125rem; --font-weight-title: 700;
+}

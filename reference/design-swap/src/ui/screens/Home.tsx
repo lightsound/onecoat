@@ -1,0 +1,6 @@
+import { Button } from "../parts/Button"; import { Card } from "../parts/Card"; import { Fact } from "../parts/Fact"; import { IconButton } from "../parts/IconButton"; import { Page } from "../parts/Page"; import { Row } from "../parts/Row"; import { Title } from "../parts/Title";
+export function Home() { return <Page title="大会" left={{ icon: "menu", label: "メニュー" }} right={{ icon: "notice", label: "お知らせ" }}>
+  <Card><Title icon="trophy">冬の格闘ゲーム大会</Title><div class="grid grid-cols-2 gap-2"><Fact icon="date" text="12月26日(土)" /><Fact icon="time" text="19:00から" /><Fact icon="place" text="宮崎市・会場A" /><Fact icon="players" text="24 / 32人" /></div><div class="flex gap-2"><Button kind="main" icon="addPlayer">参加する</Button><Button icon="share">共有</Button></div></Card>
+  <Card><div class="flex items-center justify-between"><Title small icon="game">ほかの大会</Title><IconButton icon="filter" label="しぼり込む" /></div>
+    <Row icon="game" title="新春オープン" sub="1月10日・48人"><IconButton icon="favorite" label="お気に入り" /></Row><Row icon="game" title="週末ミニ大会" sub="1月16日・8人"><IconButton icon="favorite" label="お気に入り" /></Row></Card>
+  <div class="grid grid-cols-3 gap-2"><Button icon="home">ホーム</Button><Button icon="search">探す</Button><Button icon="add">作る</Button></div></Page>; }

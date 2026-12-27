@@ -1,0 +1,7 @@
+node_modules
+/dist*
+/build
+/.mygo-src
+.DS_Store
+.env*
+.vite*

@@ -1,0 +1,3 @@
+import { defineConfig } from "vite-plus"; import solid from "@solidjs/vite-plugin"; import { preview } from "@vitest/browser-preview"; const r = import.meta.dirname;
+export default defineConfig({ root: r, cacheDir: r + "/.vc", server: { fs: { allow: ["/tmp/tc"] }, open: false }, plugins: [solid()], resolve: { alias: { "@app": r + "/app", "@kit": r + "/kit" } }, optimizeDeps: { include: ["solid-js", "@solidjs/web", "axe-core"] },
+  test: { setupFiles: ["/tmp/tc/fast.ts"], include: ["app.test.ts"], browser: { enabled: true, headless: false, api: { port: 5410, strictPort: true }, provider: { ...preview(), serverFactory: preview().serverFactory }, screenshotFailures: false, instances: [{ browser: "chromium" as any }] } } });

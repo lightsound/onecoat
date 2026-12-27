@@ -1,0 +1,1 @@
+{"name":"core","type":"module","private":true,"dependencies":{"effect":"^4.2.1","@effect/platform-bun":"^4.2.1"},"devDependencies":{"bun":"1.5.0","@types/bun":"^1.5.0"}}

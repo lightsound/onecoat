@@ -1,0 +1,3 @@
+import * as entry from "@app/App"; import mock from "@app/mock"; import * as win from "@app/api"; import { explore } from "./map"; import { open } from "./drive"; import { tools } from "./test";
+export const deps = { App: entry.default as any, mock: mock as any, win: win as any }; export { explore, open }; export const load = import.meta.glob("@app/tests.ts");
+export async function runTests() { const m = (await import("@app/tests")).default as any[], out: { say: string; error?: string }[] = []; for (const t of m) { const p = await open(deps); try { await t.run(tools(p)); out.push({ say: t.say }); } catch (e) { out.push({ say: t.say, error: String((e as Error).message ?? e) }); } p.end(); } return out; }

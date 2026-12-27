@@ -1,0 +1,2 @@
+.skeleton { background: var(--raised); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .45; } }

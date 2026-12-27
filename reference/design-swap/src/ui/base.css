@@ -1,0 +1,4 @@
+@import "tailwindcss";
+@import "./design/theme.css";
+@plugin "@iconify/tailwind4";
+[class*="icon-["] { forced-color-adjust: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }

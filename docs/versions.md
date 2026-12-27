@@ -1,0 +1,44 @@
+# 部品と道具の版
+
+実験で一緒に動いた組み合わせ。**ここに載っていることは、入れてよいという許可ではない。** 許可は、部品の変更だけのPRを人がmainに入れたとき（20番）。
+版は `^` を付けず1つに固定する。出て7日たっていない版は入れない（2026-12-24の時点で、Solid 2.0.6 は4日、UI SDK beta.26 は6日だった）。入れる日にもう一度数える。
+
+## 段階1で入れる物（骨組み `reference/skeleton/package.json`）
+| 部品 | 版 | 何をする物 | 関係する決定 |
+|---|---|---|---|
+| bun、@types/bun | 1.5.0 | 本体を動かす | 1 |
+| effect、@effect/platform-bun（組） | 4.2.2 | 途中で止める、片づける | 1 |
+| @effect/tsgo | 0.79.0 | Effectの使い方の間違いを型の確認で見つける | 1 |
+| typescript | 7.1.2 | 型 | 1 |
+| solid-js、@solidjs/web（組） | 2.0.6 | 画面 | 2 |
+| @solidjs/compiler、@solidjs/vite-plugin | 2.0.5、3.0.1 | Solidの変換 | 2、22 |
+| @ui-sdk/solid（@ui-sdk/core と組） | 0.1.0-beta.26 | 部品の土台 | 7 |
+| tailwindcss、@tailwindcss/vite（組） | 4.3.5 | スタイル | 6 |
+| @shadcn/lint、eslint-plugin-better-tailwindcss | 0.2.5、4.12.0 | スタイルの検査 | 6 |
+| vite-plus | 1.12.0 | 画面をまとめる、検査を動かす | 3、22 |
+| vitest、@vitest/browser-playwright（組）、playwright | 5.1.2、1.63.0 | 本物のブラウザの中でのテスト | 11 |
+| fast-check | 5.0.1 | 順番を混ぜるテスト | 11 |
+| yuku | 0.30.2 | コードの形を読む（部品の検査と、試し） | 21 |
+| @ui-sdk/core | 0.1.0-beta.26 | 骨組みの長い一覧が直に使っているのに、骨組みの `package.json` に書き忘れていた | 7 |
+| marked、remend | 18.4.4、1.5.3 | AIの文を読む | 22 |
+| mygo-cli、mygo-runtime、Goの github.com/egoist/mygo | 1.0.0-beta.15 | 外枠 | 2 |
+| @webgpu/types | 0.1.74 | WebGPUの型だけ | 2 |
+
+「設計メモに名前がなく、骨組みに入っている物」は、@effect/platform-bun、@solidjs/compiler、@solidjs/vite-plugin、@tailwindcss/vite、@types/bun、@vitest/browser-playwright、playwright、@webgpu/types、@effect/tsgo。どれも決めた物を動かすための付き物だが、許可をもらうときに分けて見せる。
+
+## Macに入れる道具（入れる前に人に聞く）
+git、gh（段階0から要る）、Bun 1.5、Go 1.27（骨組みは 1.27.3 以上。実験は 1.27.5）、golangci-lint 2.14.0、Appleの開発道具（Command Line Tools。`go test -race` に要る）、Node 22.18以上（Vite+が要る）、Chromium。すでにある物は入れ直さない。Claude Codeは、`claude -p` を使える版（実験は 2.1.356 と 2.1.358）。
+
+## あとの段階で足す物（そのとき許可をもらう）
+| 段階 | 部品 | 版 | 関係する決定 |
+|---|---|---|---|
+| 2 | magic-string（書き換え） | 1.5.3 | 21 |
+| 4 | @iconify/tailwind4、@iconify-json/lucide、@fontsource-variable/inter | 入れる日に決める | 23 |
+| 2（見本アプリが使う） | @solidjs/router | 2.0.1 | 9、18 |
+| 5 | axe-core（読みにくい色など） | 入れる日に決める | 11 |
+| 6 | spacetimedb、ws（本番につなぐ役。試作では spacetimedb の中のコードも写して使った） | 2.19.0、入れる日に決める | 10 |
+
+「関係する決定」は、使い道の番号。部品そのものが許可済みという意味ではない（magic-string、axe-core、@solidjs/router、@iconify なども、入れるときに聞く）。
+
+tsrs は足さない。映すリポジトリのVite+に入っている物を使う（実験は 7.1.0）。
+cobracketで使う部品の版は、cobracketに入っている物に合わせる。

@@ -1,0 +1,5 @@
+.icon-button { display: grid; place-items: center; border-radius: 999px; flex: none; transition: background .15s, transform .1s; }
+.icon-button:active { transform: scale(.95); }
+.icon-button.ghost:hover, .icon-button.soft { background: var(--raised); }
+.icon-button.soft { color: var(--accent); }
+.icon-button.solid { background: var(--accent); color: var(--onAccent); }

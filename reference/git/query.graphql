@@ -1,0 +1,15 @@
+query Pr($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed autoMergeAllowed deleteBranchOnMerge viewerPermission
+    pullRequest(number: $number) {
+      id url state isDraft headRefOid headRefName baseRefName mergeable mergeStateStatus reviewDecision isInMergeQueue viewerCanEnableAutoMerge
+      reviewThreads(first: 50) { nodes { isResolved path line comments(first: 5) { nodes { author { login } body } } } }
+      commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { nodes { __typename ... on CheckRun { name status conclusion detailsUrl isRequired(pullRequestNumber: $number) } ... on StatusContext { context state targetUrl isRequired(pullRequestNumber: $number) } } } } } } }
+    }
+  }
+  rateLimit { cost remaining }
+}
+mutation Merge($id: ID!, $head: GitObjectID!) { mergePullRequest(input: { pullRequestId: $id, expectedHeadOid: $head, mergeMethod: SQUASH }) { pullRequest { state mergeCommit { oid } } } }
+mutation Auto($id: ID!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: { pullRequestId: $id, expectedHeadOid: $head, mergeMethod: SQUASH }) { pullRequest { autoMergeRequest { enabledAt } } } }
+mutation Create($repo: ID!, $base: String!, $head: String!, $title: String!, $body: String!) { createPullRequest(input: { repositoryId: $repo, baseRefName: $base, headRefName: $head, title: $title, body: $body }) { pullRequest { id number url } } }
+mutation SignedCommit($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid signature { isValid } } } }

@@ -1,0 +1,2 @@
+import fs from "node:fs"; import { mark } from "./cov.mjs"; const memo = {};
+export function select(app, f, s, e) { const c = (memo[app] ??= JSON.parse(fs.readFileSync(`b-${app}/cov.json`))), ids = (memo[app + f] ??= mark(fs.readFileSync(`/tmp/tc/${app}/app/${f}`, "utf8"), f).ids); const box = ids.filter(([a, b]) => a <= s && b >= e).sort((x, y) => x[1] - x[0] - (y[1] - y[0]))[0]; if (!box) return { sel: Object.keys(c), box: null }; const k = `${f}:${box[0]}:${box[1]}`; return { sel: Object.keys(c).filter((x) => c[x].includes(k)), box }; }

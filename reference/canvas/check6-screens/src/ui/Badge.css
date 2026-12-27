@@ -1,0 +1,5 @@
+.badge { color: #fff; padding: 3px 10px; border-radius: 99px; font-size: 13px; text-align: center; white-space: nowrap; }
+.badge.good { background: #2f7d4f; }
+.badge.wait { background: #a66100; }
+.badge.bad { background: #b3261e; }
+.badge.plain { background: var(--raised); color: var(--text); }

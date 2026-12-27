@@ -1,0 +1,3 @@
+<!doctype html><button>止める</button><script>
+mygo.on("press", async ([id, tag]) => { const t = performance.now(); const s = await mygo.call("Core.Stop", id, tag); mygo.call("Core.Pressed", id, performance.now() - t, s) })
+</script>

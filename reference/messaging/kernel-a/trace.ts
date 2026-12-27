@@ -1,0 +1,1 @@
+import { run } from "./sim"; const [s,b,st]=process.argv.slice(2); const r=run(+s!, b&&b!=="-"?{[b]:true} as any:{}, +(st??60), true); console.log(r?.msg); console.log(r?.log.filter((l:string)=>!l.includes('"have"')).slice(-(+(process.argv[5]??40))).join("\n"));

@@ -1,0 +1,40 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>結果</title>
+<style>
+:root{color-scheme:light dark;--b:light-dark(#fff,#202326);--l:light-dark(#d5d8dc,#3a3e43);--m:light-dark(#5b626a,#a3abb3)}
+*{box-sizing:border-box}body{margin:0;padding:18px;font:14px/1.65 system-ui,-apple-system,"Hiragino Sans",sans-serif;background:var(--b)}
+h1{font-size:17px;margin:0 0 8px}h2{font-size:15px;margin:24px 0 4px}p{margin:0 0 10px;color:var(--m)}
+button{font:inherit;font-weight:600;padding:9px 14px;border-radius:9px;border:1px solid var(--l);background:transparent;color:inherit;cursor:pointer}
+button.main{width:100%;background:#2563eb;border-color:#2563eb;color:#fff}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,monospace;border:1px solid var(--l);border-radius:9px;padding:10px;user-select:text;-webkit-user-select:text;max-height:22vh;overflow:auto;margin:8px 0}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}progress{width:100%}[hidden]{display:none!important}label{display:flex;gap:6px;align-items:center;margin-bottom:8px}
+#cards{display:grid;gap:8px}.card{display:grid;grid-template-columns:22px 96px 1fr;gap:10px;align-items:center;text-align:left;padding:8px;font-weight:400;width:100%}.card[aria-current=true]{border-color:#2563eb;box-shadow:0 0 0 1px #2563eb}
+.card i{font:700 12px/22px system-ui;width:22px;height:22px;border-radius:50%;background:#f08c00;color:#fff;text-align:center}.card.leak i{background:#e03131}.card u{height:64px;border-radius:5px;background:var(--l) no-repeat;display:block}
+.card b{display:block;font-weight:600;line-height:1.45}.card small{color:var(--m);display:block}.card em{font-style:normal;display:block;font-size:12px;color:light-dark(#1c7c3c,#7fd49a)}
+</style>
+<section id="run"><h1 id="step">準備中</h1><p id="note"></p><progress id="bar" max="1" value="0"></progress>
+<div id="sofar" hidden><h2>ここまでの結果</h2><pre id="part"></pre><button id="copy0">ここまでをコピー</button><p style="margin-top:8px">ふつうは押さなくて大丈夫です。長いあいだ進まないときに使ってください。</p></div></section>
+<section id="done" hidden>
+<h1 id="verdict"></h1><pre id="text"></pre>
+<button class="main" id="copy">結果をコピー</button><p style="margin-top:8px">そのままチャットに貼ってください。これで終わりです。下は任意です。</p>
+</section>
+<section id="list" hidden><h2 id="title"></h2><p id="sum"></p><label id="showAns"><input type="checkbox" id="ans">わざと崩した所の答えを出す</label><div id="cards"></div><p id="rest" style="margin-top:10px"></p></section>
+<section id="play" hidden><h2>任意：ほかの部品を直してみる</h2><label><input type="checkbox" id="spoil" checked>10枚をわざと崩す（毎回ちがう画面）</label><div class="row" id="parts"></div><p id="edit"></p></section>
+<script>
+const $=i=>document.getElementById(i),cmd=(cmd,b={})=>fetch("api/cmd",{method:"POST",body:JSON.stringify({cmd,...b})}).catch(()=>{});
+for(const b of[$("copy"),$("copy0")]){const was=b.textContent;b.onclick=async()=>{const late=await Promise.race([cmd("copy").then(()=>0),new Promise(r=>setTimeout(()=>r(1),900))]);if(late)navigator.clipboard?.writeText($(b.id==="copy"?"text":"part").textContent).catch(()=>{});b.textContent="コピーしました";setTimeout(()=>b.textContent=was,1800)}}
+for(const[k,t]of[["Button","ボタンの丸み"],["big","ボタンの高さ"],["TrackRow","曲の行"],["tokens","共通の色"]]){const b=document.createElement("button");b.textContent=t;b.onclick=()=>cmd("edit",{part:k,spoil:$("spoil").checked?"1":""});$("parts").append(b)}
+let shown=-1,phase="";$("ans").onchange=()=>document.querySelectorAll(".card em").forEach(e=>e.hidden=!$("ans").checked);
+async function list(){const r=await(await fetch("api/pics?since=-1")).json(),f=r.found;$("list").hidden=!f?.cards;if(!f?.cards)return;
+  const hot=f.cards.map((c,i)=>[c,i]).filter(([c])=>["out","odd","leak"].includes(c.tier)),n=f.count;
+  $("title").textContent=hot.length?`見るべき変化 ${hot.length}組`:"見るべき変化はありません";$("sum").textContent=`${f.title}。押すと、前と後を見くらべられます。`;$("showAns").hidden=!f.spoiled||phase!=="done";
+  $("cards").replaceChildren(...hot.slice(0,40).map(([c,i],k)=>{const b=document.createElement("button"),x=c.boxes?.[0]||[0,0,720,480],z=Math.min(96/(x[2]+16),64/(x[3]+16),1.4),e=document.createElement("em");b.className="card "+c.tier;
+    b.innerHTML="<i></i><u></u><span><b></b><small></small></span>";b.querySelector("i").textContent=k+1;b.querySelector("b").textContent=c.why;b.querySelector("small").textContent=`${c.name} の${c.rep+1}枚目${c.ids.length>1?`、似た変化 ほか${c.ids.length-1}枚`:""}`;
+    const u=b.querySelector("u");u.style.cssText=`background-image:url(shot/after/${c.rep}?${r.seq});background-size:${720*z}px ${480*z}px;background-position:${48-(x[0]+x[2]/2)*z}px ${32-(x[1]+x[3]/2)*z}px`;
+    e.textContent=c.ids.filter(q=>f.pics[q]?.a).map(q=>"崩した所："+f.pics[q].a).join("、")||(f.spoiled?"崩していない（部品を直した影響）":"");e.hidden=!$("ans").checked;b.querySelector("span").append(e);b.onclick=()=>cmd("look",{i:String(c.rep),card:String(i)});b.dataset.k=i;return b}));
+  $("rest").textContent=`予定どおりの変化 ${n.in||0}枚、1画素以内のずれ ${n.dust||0}枚、変化なし ${n.none||0}枚${f.failed?`、確かめられなかった ${f.failed}枚`:""}。`}
+(async()=>{for(;;){try{const s=await(await fetch("api/state")).json();phase=s.phase;
+  $("run").hidden=phase!=="run";$("done").hidden=$("play").hidden=phase!=="done";$("step").textContent=s.step;$("note").textContent=s.note;$("bar").value=s.progress;$("sofar").hidden=!s.part;if($("part").textContent!==(s.part||""))$("part").textContent=s.part||"";
+  if(phase==="done"){$("verdict").textContent=s.verdict;if($("text").textContent!==s.text)$("text").textContent=s.text;$("edit").textContent=s.edit||""}
+  const key=s.found+phase;if(s.found&&key!==shown){shown=key;await list()}
+}catch{}await new Promise(r=>setTimeout(r,250))}})();
+</script></html>

@@ -1,0 +1,5 @@
+import { Button } from "../parts/Button"; import { Card } from "../parts/Card"; import { Fact } from "../parts/Fact"; import { IconButton } from "../parts/IconButton"; import { Page } from "../parts/Page"; import { Row } from "../parts/Row"; import { Title } from "../parts/Title";
+export function Detail() { return <Page title="冬の大会" left={{ icon: "back", label: "戻る" }} right={{ icon: "more", label: "そのほか" }}>
+  <Card><Title icon="match">いまの対戦</Title><Row icon="player" title="持ち主" sub="2勝0敗"><Fact icon="success" text="勝ち" tone="accent" /></Row><Row icon="player" title="たろう" sub="1勝1敗"><IconButton icon="edit" label="点数を直す" /></Row><Button kind="main" icon="done">結果を送る</Button></Card>
+  <Card><Title small icon="medal">順位</Title><Row icon="champion" title="1位 持ち主"><IconButton icon="next" label="くわしく" /></Row><Row icon="medal" title="2位 はなこ"><IconButton icon="next" label="くわしく" /></Row></Card>
+  <Card><Fact icon="comment" text="コメント 12件" /><Button icon="go">トーナメント表を見る</Button></Card></Page>; }

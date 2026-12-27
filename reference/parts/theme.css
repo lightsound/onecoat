@@ -1,0 +1,17 @@
+@import "tailwindcss";
+@plugin "@iconify/tailwind4";
+@theme {
+  --color-page: #f6f6f3; --color-panel: #ffffff; --color-ink: #1c1d21; --color-sub: #6a6d76; --color-line: #d5d6d1;
+  --color-accent: #0f6b4f; --color-accent-ink: #ffffff; --color-win: #e3f1ea; --color-alert: #a4311c; --color-live: #b06a00;
+  --radius-box: 10px; --shadow-box: 0 1px 2px rgb(0 0 0 / .08); --shadow-window: 0 18px 50px rgb(0 0 0 / .22);
+}
+
+/* 入力の箱の見た目。文字、選ぶ、日付、時刻の欄でそろえる */
+@utility control-box { @apply min-h-11 w-full rounded-box border border-line bg-panel px-3 py-2 text-base text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent data-invalid:border-alert; }
+/* アイコンは背景として描かれる。印刷と、色を反転する設定でも消えないようにする */
+[class*="icon-["] { forced-color-adjust: none; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+@media (forced-colors: active) { [class*="icon-["] { background-color: CanvasText; } }
+/* 表の大きさ。中の箱へ伝えないことで、拡大のたびに全部の箱を計算し直さない */
+@property --zoom { syntax: "<number>"; inherits: false; initial-value: 1; }
+@property --spread-w { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --spread-h { syntax: "<length>"; inherits: false; initial-value: 0px; }

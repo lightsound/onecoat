@@ -1,0 +1,8 @@
+@import "@fontsource-variable/nunito";
+@theme {
+  --font-sans: "Nunito Variable", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", sans-serif;
+  --color-page: #fff3e6; --color-panel: #ffffff; --color-ink: #4a2c1a; --color-sub: #85644f; --color-line: #ffd9b3;
+  --color-accent: #c4430f; --color-accent-ink: #ffffff; --color-soft: #ffe8d1; --color-alert: #c0264b;
+  --radius-box: 24px; --radius-button: 999px; --shadow-box: 0 6px 0 #ffd9b3;
+  --spacing-icon: 1.5rem; --font-weight-title: 900;
+}

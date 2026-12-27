@@ -1,0 +1,8 @@
+.DS_Store
+.env*
+/dist*
+/build
+/.mygo-src
+node_modules
+.vite*
+.claude/settings.local.json

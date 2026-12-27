@@ -1,0 +1,4 @@
+import { Button } from "../parts/Button"; import { Card } from "../parts/Card"; import { Fact } from "../parts/Fact"; import { IconButton } from "../parts/IconButton"; import { Page } from "../parts/Page"; import { Row } from "../parts/Row"; import { Title } from "../parts/Title";
+export function Settings() { return <Page title="設定" left={{ icon: "close", label: "閉じる" }} right={{ icon: "help", label: "使い方" }}>
+  <Card><Title icon="settings">アプリ</Title><Row icon="language" title="言語" sub="日本語"><IconButton icon="open" label="選ぶ" /></Row><Row icon="dark" title="暗い画面" sub="端末に合わせる"><IconButton icon="open" label="選ぶ" /></Row></Card>
+  <Card><Title small icon="player">アカウント</Title><Row icon="mail" title="メール" sub="s•••@example.com"><IconButton icon="show" label="見せる" /></Row><Row icon="locked" title="パスワード" sub="••••••••"><IconButton icon="hide" label="隠す" /></Row><Button icon="logout">ログアウト</Button></Card></Page>; }

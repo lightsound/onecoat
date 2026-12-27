@@ -1,0 +1,22 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>撮影係</title><style>html,body{margin:0;overflow:hidden}#root{width:1200px;height:800px;overflow:hidden}html:not(.move) *{animation:none!important;transition:none!important;caret-color:transparent!important}html:not(.move):not(.touch) *{pointer-events:none!important}</style><style id="css"></style><div id="root"></div>
+<script>
+// 動くものを止める：時計、乱数、コマごとの動き。CSSの動き、入力の印の点滅、マウスが乗ったときの色は、上のstyleで止めている。?move=1 のときは止めない（くらべるため）
+if (new URLSearchParams(location.search).get("move")) document.documentElement.classList.add("move"); else { const D = Date, at = D.UTC(2026, 11, 23, 3, 0, 0); let s = 7;
+  globalThis.Date = class extends D { constructor(...a) { a.length ? super(...a) : super(at) } static now() { return at } };
+  Math.random = () => (s = s * 48271 % 2147483647) / 2147483647; globalThis.requestAnimationFrame = () => 0; globalThis.calm = () => { s = 7 } }
+</script>
+<script type="module">
+// 撮影用の、見えない窓。順番が来たら画面を描き、描けたと伝える。撮るのはアプリ本体
+import { facts, show, tick } from "./stage.js";
+const q = new URLSearchParams(location.search), k = +q.get("k"), g = +q.get("g"), post = (p, b) => fetch(`api/${p}`, { method: "POST", body: JSON.stringify({ k, g, ...b }) });
+// 生きている知らせ。画面側と裏の担当が、それぞれ一番長く止まっていた時間も送る
+let side = 0, main = 0, last = performance.now();
+const w = new Worker(URL.createObjectURL(new Blob(["let l=performance.now(),m=0,n=0;setInterval(()=>{const t=performance.now();m=Math.max(m,t-l-50);l=t;for(let i=0;i<20000;i++)n+=i;postMessage(m)},50)"])));
+w.onmessage = (e) => { side = e.data };
+const beat = setInterval(() => { const t = performance.now(); main = Math.max(main, t - last - 500); last = t; post("beat", { see: document.visibilityState, main: Math.round(main), side: Math.round(side) }).catch(() => {}) }, 500);
+for (;;) { try {
+  const j = await (await post("turn", {})).json(); if (j.quit) { clearInterval(beat); w.terminate(); break } if (!(j.i >= 0)) continue;
+  const t0 = performance.now(); let error = "", f = null; try { globalThis.calm?.(); await show(j); f = facts(); await tick() } catch (e) { error = String(e) }
+  await post("rendered", { i: j.i, ms: performance.now() - t0, error, f, dpr: devicePixelRatio });
+} catch { await new Promise((r) => setTimeout(r, 300)) } }
+</script></html>

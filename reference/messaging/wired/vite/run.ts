@@ -1,0 +1,9 @@
+import { createServer } from "vite"; import { evidence } from "./evidence"; import { guard } from "./guard"; import { randomBytes } from "node:crypto";
+// 最初の1行で {secret, port} をもらう（引数や環境変数に書くと、ほかのアプリから見える）。無ければ作る
+const first: string = await new Promise(r => { let b = ""; process.stdin.on("data", d => { b += d; const i = b.indexOf("\n"); if (i >= 0) r(b.slice(0, i)); }).on("end", () => process.exit(0)); if (process.env.NOIN) r("{}"); });
+const o = JSON.parse(first || "{}"), root = process.env.REPO!, mode = (process.env.GUARD ?? "path") as any, open = !!process.env.OPEN, secret = o.secret || (mode === "host" ? randomBytes(16).toString("hex") : randomBytes(18).toString("base64url"));
+const base = open || mode === "host" ? "/" : `/${secret}/`;
+const s = await createServer({ root, base, cacheDir: process.env.VCACHE ?? "/tmp/w/rev/f/vcache", clearScreen: false, logLevel: "warn",
+  plugins: [...(open ? [] : [guard(secret, mode)]), ...evidence(root, !!process.env.HEAL)], server: { port: o.port || 0, strictPort: !!o.port, host: "127.0.0.1", cors: false, ...(process.env.AWF ? { watch: { awaitWriteFinish: { stabilityThreshold: +process.env.AWF, pollInterval: 10 } } } : {}) } });
+if (process.env.TRACE) { const h: any = s.environments.client.hot, o = h.send.bind(h); h.send = (...a: any[]) => { const m = a[0]; console.error("T", (performance.now()|0), "送信", m.type, (m.updates ?? []).map((u: any) => u.path + "@" + String(u.timestamp).slice(-5)).join(" ")); return o(...a); }; s.watcher.on("all", (e, f) => console.error("T", (performance.now()|0), "見張り", e, f.split("/").pop())); }
+await s.listen(); const a: any = s.httpServer!.address(); console.log(JSON.stringify({ url: `http://${!open && mode === "host" ? secret + ".localhost" : "127.0.0.1"}:${a.port}${base}`, secret, port: a.port }));

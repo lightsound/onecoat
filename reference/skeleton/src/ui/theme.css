@@ -1,0 +1,16 @@
+@import "tailwindcss" source("..");
+@theme {
+  --color-*: initial;
+  --color-page: #f3f3f0;
+  --color-panel: #ffffff;
+  --color-ink: #1c1d21;
+  --color-sub: #5d6068;
+  --color-line: #d5d6d1;
+  --color-accent: #14549c;
+  --color-accent-ink: #ffffff;
+  --color-soft: #e6edf5;
+  --color-alert: #a4311c;
+  --color-ok: #0f6b4f;
+  --radius-box: 8px;
+  --shadow-window: 0 18px 50px rgb(0 0 0 / 0.22);
+}

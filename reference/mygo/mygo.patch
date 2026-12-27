@@ -1,0 +1,296 @@
+diff -ruN mygo-orig/internal/darwin/capture_raw.go mygo-src/internal/darwin/capture_raw.go
+--- mygo-orig/internal/darwin/capture_raw.go	1970-01-01 00:00:00.000000000 +0000
++++ mygo-src/internal/darwin/capture_raw.go	2026-12-23 05:16:50.185194746 +0000
+@@ -0,0 +1,82 @@
++package darwin
++
++import (
++	"encoding/binary"
++	"errors"
++	"sync"
++	"time"
++	"unsafe"
++
++	"github.com/ebitengine/purego"
++	"github.com/ebitengine/purego/objc"
++
++	"github.com/egoist/mygo/internal/platform"
++)
++
++var rawCG struct {
++	once          sync.Once
++	width, height func(img uintptr) uintptr
++	retain        func(img uintptr) uintptr
++	context       func(data unsafe.Pointer, w, h, bits, stride, space uintptr, info uint32) uintptr
++	draw          func(ctx uintptr, rect NSRect, img uintptr)
++	release       func(ctx uintptr)
++}
++
++// captureRaw answers CapturePage with the snapshot's pixels, unpacked off the
++// main thread, instead of a PNG (check app only; platform.RawCapture).
++func (w *window) captureRaw(cb func([]byte, error)) {
++	loadSurface() // the sRGB color space
++	rawCG.once.Do(func() {
++		purego.RegisterLibFunc(&rawCG.width, libCG, "CGImageGetWidth")
++		purego.RegisterLibFunc(&rawCG.height, libCG, "CGImageGetHeight")
++		purego.RegisterLibFunc(&rawCG.retain, libCG, "CGImageRetain")
++		purego.RegisterLibFunc(&rawCG.context, libCG, "CGBitmapContextCreate")
++		purego.RegisterLibFunc(&rawCG.draw, libCG, "CGContextDrawImage")
++		purego.RegisterLibFunc(&rawCG.release, libCG, "CGContextRelease")
++	})
++	t0 := time.Now()
++	withPool(func() {
++		var conf id
++		if n := platform.RawCaptureWidth; n > 0 {
++			conf = send(send(send(class("WKSnapshotConfiguration"), "alloc"), "init"), "autorelease")
++			send(conf, "setSnapshotWidth:", uintptr(send(class("NSNumber"), "numberWithInt:", uintptr(n))))
++		}
++		blk := newBlock(func(_ objc.Block, img id, err id) {
++			if err != 0 || img == 0 {
++				cb(nil, nsError(err))
++				return
++			}
++			snap := time.Since(t0)
++			var cg uintptr
++			withPool(func() {
++				if cg = uintptr(send(img, "CGImageForProposedRect:context:hints:", 0, 0, 0)); cg != 0 {
++					rawCG.retain(cg)
++				}
++			})
++			if cg == 0 {
++				cb(nil, errors.New("mygo: the snapshot has no bitmap"))
++				return
++			}
++			go func() {
++				t1 := time.Now()
++				iw, ih := int(rawCG.width(cg)), int(rawCG.height(cg))
++				out := make([]byte, platform.RawHeader+iw*ih*4)
++				withPool(func() {
++					const noneSkipLast, byteOrder32Big = 5, 4 << 12
++					ctx := rawCG.context(unsafe.Pointer(&out[platform.RawHeader]), uintptr(iw), uintptr(ih), 8, uintptr(iw*4), cgColorSpaceSRGB, noneSkipLast|byteOrder32Big)
++					if ctx != 0 {
++						rawCG.draw(ctx, NSRect{Size: NSSize{float64(iw), float64(ih)}}, cg)
++						rawCG.release(ctx)
++					}
++					purego.SyscallN(cgImageRelease, cg)
++				})
++				for i, v := range []uint32{uint32(iw), uint32(ih), uint32(snap.Microseconds()), uint32(time.Since(t1).Microseconds())} {
++					binary.LittleEndian.PutUint32(out[i*4:], v)
++				}
++				cb(out, nil)
++			}()
++		})
++		defer blk.Release()
++		send(w.web, "takeSnapshotWithConfiguration:completionHandler:", uintptr(conf), uintptr(blk))
++	})
++}
+diff -ruN mygo-orig/internal/darwin/window.go mygo-src/internal/darwin/window.go
+--- mygo-orig/internal/darwin/window.go	2026-12-23 05:16:27.659567711 +0000
++++ mygo-src/internal/darwin/window.go	2026-12-23 05:16:50.210003893 +0000
+@@ -616,6 +616,9 @@
+ 		}
+ 		prefs, shared = setHighRefreshRate(cfg, prefs, o.HighRefreshRate, shared)
+ 	}
++	if o.SiteIsolation {
++		platform.SiteIsolationReport = setSiteIsolation(prefs)
++	}
+ 	// Picture in picture, which WKWebView keeps to Safari: the button of
+ 	// videos' controls, their context menu's item and
+ 	// requestPictureInPicture().
+@@ -2821,6 +2824,10 @@
+ }
+ 
+ func (w *window) CapturePage(cb func([]byte, error)) {
++	if platform.RawCapture {
++		w.captureRaw(cb)
++		return
++	}
+ 	withPool(func() {
+ 		blk := newBlock(func(_ objc.Block, img id, err id) {
+ 			if err != 0 || img == 0 {
+@@ -3592,3 +3599,23 @@
+ 	}...)
+ 	classDef("MyGoWebView", "WKWebView", nil, methods)
+ }
++
++// setSiteIsolation turns WebKit's SiteIsolationEnabled feature on in prefs.
++func setSiteIsolation(prefs id) string {
++	const key = "SiteIsolationEnabled"
++	if f, get, set := findWebKitFeature(prefs, key); f != 0 {
++		send(prefs, set, 1, uintptr(f))
++		if sendBool(prefs, get, uintptr(f)) {
++			return "on"
++		}
++		return "refused"
++	}
++	if respondsTo(prefs, "_setSiteIsolationEnabled:") && respondsTo(prefs, "_siteIsolationEnabled") {
++		send(prefs, "_setSiteIsolationEnabled:", 1)
++		if sendBool(prefs, "_siteIsolationEnabled") {
++			return "on"
++		}
++		return "refused"
++	}
++	return "absent"
++}
+diff -ruN mygo-orig/internal/linux/capture_raw.go mygo-src/internal/linux/capture_raw.go
+--- mygo-orig/internal/linux/capture_raw.go	1970-01-01 00:00:00.000000000 +0000
++++ mygo-src/internal/linux/capture_raw.go	2026-12-23 05:16:50.186913905 +0000
+@@ -0,0 +1,47 @@
++//go:build linux && !android
++
++package linux
++
++import (
++	"encoding/binary"
++	"errors"
++	"time"
++	"unsafe"
++
++	"github.com/egoist/mygo/internal/platform"
++)
++
++// captureRaw answers CapturePage with the snapshot's pixels instead of a PNG
++// (check app only; platform.RawCapture).
++func (w *window) captureRaw(cb func([]byte, error)) {
++	t0 := time.Now()
++	id := pending.add(func(source, res ptr) {
++		var gerr ptr
++		texture := webkitWebViewGetSnapshotFinish(source, res, &gerr)
++		if gerr != 0 {
++			cb(nil, gErr(gerr))
++			return
++		}
++		snap := time.Since(t0)
++		t1 := time.Now()
++		iw, ih := int(gdkTextureGetWidth(texture)), int(gdkTextureGetHeight(texture))
++		if iw <= 0 || ih <= 0 {
++			cb(nil, errors.New("mygo: empty snapshot"))
++			return
++		}
++		out := make([]byte, platform.RawHeader+iw*ih*4)
++		px := out[platform.RawHeader:]
++		gdkTextureDownload(texture, unsafe.Pointer(&px[0]), uintptr(iw*4))
++		gObjectUnref(texture)
++		go func() {
++			for i := 0; i < len(px); i += 4 { // BGRA to RGBA
++				px[i], px[i+2] = px[i+2], px[i]
++			}
++			for i, v := range []uint32{uint32(iw), uint32(ih), uint32(snap.Microseconds()), uint32(time.Since(t1).Microseconds())} {
++				binary.LittleEndian.PutUint32(out[i*4:], v)
++			}
++			cb(out, nil)
++		}()
++	})
++	webkitWebViewGetSnapshot(w.web, 0, 0, 0, cbAsyncReady, id)
++}
+diff -ruN mygo-orig/internal/linux/ffi.go mygo-src/internal/linux/ffi.go
+--- mygo-orig/internal/linux/ffi.go	2026-12-23 05:16:27.669236066 +0000
++++ mygo-src/internal/linux/ffi.go	2026-12-23 05:17:14.053422963 +0000
+@@ -235,6 +235,8 @@
+ 	gdkTextureNewFromBytes          func(bytes ptr, err *ptr) ptr
+ 	gdkTextureSaveToPNGBytes        func(t ptr) ptr
+ 	gdkTextureDownload              func(t ptr, data unsafe.Pointer, stride uintptr)
++	gdkTextureGetWidth              func(t ptr) int32
++	gdkTextureGetHeight             func(t ptr) int32
+ 	gdkMemoryTextureNew             func(width, height int32, format int32, bytes ptr, stride uintptr) ptr
+ 	gdkFrameClockGetFrameTime       func(c ptr) int64
+ 	gdkFrameClockGetRefreshInfo     func(c ptr, base int64, interval, presentation *int64)
+@@ -775,6 +777,8 @@
+ 	mustBind(t, &gdkTextureNewFromBytes, "gdk_texture_new_from_bytes")
+ 	mustBind(t, &gdkTextureSaveToPNGBytes, "gdk_texture_save_to_png_bytes")
+ 	mustBind(t, &gdkTextureDownload, "gdk_texture_download")
++	mustBind(t, &gdkTextureGetWidth, "gdk_texture_get_width")
++	mustBind(t, &gdkTextureGetHeight, "gdk_texture_get_height")
+ 	mustBind(t, &gdkMemoryTextureNew, "gdk_memory_texture_new")
+ 	mustBind(t, &gdkFrameClockGetFrameTime, "gdk_frame_clock_get_frame_time")
+ 	mustBind(t, &gdkFrameClockGetRefreshInfo, "gdk_frame_clock_get_refresh_info")
+diff -ruN mygo-orig/internal/linux/window_web.go mygo-src/internal/linux/window_web.go
+--- mygo-orig/internal/linux/window_web.go	2026-12-23 05:16:27.670882581 +0000
++++ mygo-src/internal/linux/window_web.go	2026-12-23 05:16:50.210533107 +0000
+@@ -89,6 +89,13 @@
+ 	if o.HighRefreshRate {
+ 		enableHighRefreshRate(settings)
+ 	}
++	if o.SiteIsolation {
++		platform.SiteIsolationReport = "absent"
++		eachWebKitFeature([]string{"SiteIsolation", "SiteIsolationEnabled"}, func(f ptr) {
++			webkitSettingsSetFeatureEnabled(settings, f, true)
++			platform.SiteIsolationReport = "on"
++		})
++	}
+ 	if o.Zoom > 0 && o.Zoom != 1 {
+ 		webkitWebViewSetZoomLevel(w.web, o.Zoom)
+ 	}
+@@ -447,6 +454,10 @@
+ }
+ 
+ func (w *window) CapturePage(cb func([]byte, error)) {
++	if platform.RawCapture {
++		w.captureRaw(cb)
++		return
++	}
+ 	id := pending.add(func(source, res ptr) {
+ 		var gerr ptr
+ 		texture := webkitWebViewGetSnapshotFinish(source, res, &gerr)
+diff -ruN mygo-orig/internal/platform/platform.go mygo-src/internal/platform/platform.go
+--- mygo-orig/internal/platform/platform.go	2026-12-23 05:16:27.674819900 +0000
++++ mygo-src/internal/platform/platform.go	2026-12-23 05:16:50.210913906 +0000
+@@ -557,6 +557,8 @@
+ 	// 60 Hz instead of preferring updates near 60 FPS
+ 	// (mygo.PageOptions.HighRefreshRate).
+ 	HighRefreshRate bool
++	// SiteIsolation asks WebKit to put cross-site iframes in processes of their own (check app only).
++	SiteIsolation bool
+ 	// PictureInPicture lets the page's videos go into picture in picture
+ 	// (macOS, WebKit's private _allowsPictureInPictureMediaPlayback);
+ 	// WebView2 lets them already, and WebKitGTK has none.
+@@ -2042,3 +2044,16 @@
+ type HotkeyOptions struct {
+ 	Name, Description string
+ }
++
++// SiteIsolationReport tells how the last request for SiteIsolation went: "on", "absent" or "refused".
++var SiteIsolationReport string
++
++// RawCapture has CapturePage answer with RawHeader bytes (width, height, and the microseconds the
++// snapshot and its unpacking took, as uint32s) and RGBA pixels, not a PNG (check app only).
++// RawCaptureWidth, above 0, asks WebKit for a picture of that width in points.
++var (
++	RawCapture      bool
++	RawCaptureWidth int
++)
++
++const RawHeader = 16
+diff -ruN mygo-orig/page.go mygo-src/page.go
+--- mygo-orig/page.go	2026-12-23 05:16:27.651893311 +0000
++++ mygo-src/page.go	2026-12-23 05:16:50.211606087 +0000
+@@ -551,6 +551,8 @@
+ 	//   - iOS and Android: nothing; Android's WebView already follows the
+ 	//     display's refresh rate, and iOS has no public WKWebView API for it.
+ 	HighRefreshRate bool
++	// SiteIsolation asks WebKit, through its private features, to run cross-site iframes in processes of their own (check app only).
++	SiteIsolation bool
+ 
+ 	// SessionState brings back a page as Page.SessionState saved it, in
+ 	// place of the window's or web view's URL: its back/forward list,
+@@ -637,3 +639,9 @@
+ 	//     asks after it is too late, which the log tells.
+ 	AutoplayAllow
+ )
++
++// SiteIsolationReport tells how the last request for PageOptions.SiteIsolation went: "on", "absent" or "refused".
++func SiteIsolationReport() string { return platform.SiteIsolationReport }
++
++// RawCapture has CapturePage answer with raw pixels (platform.RawCapture; check app only). Call it on the main thread.
++func RawCapture(on bool, width int) { platform.RawCapture, platform.RawCaptureWidth = on, width }
+diff -ruN mygo-orig/window.go mygo-src/window.go
+--- mygo-orig/window.go	2026-12-23 05:16:27.653805773 +0000
++++ mygo-src/window.go	2026-12-23 05:16:27.969791795 +0000
+@@ -861,6 +861,7 @@
+ 		NoBackgroundThrottling: po.BackgroundThrottling == ThrottlingOff,
+ 		Autoplay:               po.Autoplay == AutoplayAllow,
+ 		HighRefreshRate:        po.HighRefreshRate,
++		SiteIsolation:          po.SiteIsolation,
+ 		SwipeNavigation:        po.SwipeNavigation,
+ 		PinchZoom:              po.PinchZoom,
+ 		ZoomControl:            po.ZoomControl,

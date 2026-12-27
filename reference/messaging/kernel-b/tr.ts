@@ -1,0 +1,1 @@
+import { run } from "./sim"; const r = run(+process.argv[2]!, {}, 60, true)!; console.log(r.msg); console.log(r.log.filter((l: string) => !/ up \{"t":"have/.test(l)).filter((l:string)=>!/ up /.test(l)).join("\n"));

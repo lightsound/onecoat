@@ -1,0 +1,3 @@
+// データの窓口。アプリは api だけを呼ぶ。中身は、本番では通信、デザインツールでは見本に差し替わる。
+export type Window<Api> = { /** アプリが呼ぶ */ api: Api; /** サーバー側で何かが変わったら呼ばれる。返り値でやめる */ onChange: (f: () => void) => () => void; /** 外から中身をつなぐ */ connect: (impl: Api) => void; changed: () => void };
+export function makeWindow<Api extends object>(): Window<Api> { let impl: any; const heard = new Set<() => void>(); return { api: new Proxy({}, { get: (_, k) => (...a: any[]) => impl[k](...a) }) as Api, connect: (i) => { impl = i; }, onChange: (f) => { heard.add(f); return () => { heard.delete(f); }; }, changed: () => { for (const f of [...heard]) f(); } }; }

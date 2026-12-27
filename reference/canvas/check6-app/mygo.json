@@ -1,0 +1,8 @@
+{
+  "name": "ChangeCheck6",
+  "slug": "change-check-6",
+  "identifier": "dev.canvascheck.throwaway6",
+  "version": "6.0.0",
+  "out": "../build",
+  "macos": { "infoPlist": { "CFBundleDisplayName": "変化チェックの確認 6", "LSMinimumSystemVersion": "15.0", "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true, "NSAllowsArbitraryLoadsInWebContent": true } } }
+}

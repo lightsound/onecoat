@@ -1,0 +1,148 @@
+package main
+
+// 外枠。画面と本体のあいだで行をそのまま運ぶだけ。中身の意味は知らない。
+// 知っている言葉は ping / !cancel の2つだけ。
+import (
+	"bufio"
+	"context"
+	_ "embed"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/egoist/mygo"
+)
+
+//go:embed ui/main.js
+var js string
+
+type proc struct {
+	cmd *exec.Cmd
+	in  io.WriteCloser
+	mu  sync.Mutex
+	hot chan struct{}
+}
+
+func (p *proc) send(s string) { p.mu.Lock(); defer p.mu.Unlock(); io.WriteString(p.in, s+"\n") }
+func (p *proc) kill()         { syscall.Kill(-p.cmd.Process.Pid, syscall.SIGKILL) } // AIも同じ組なので一緒に消える
+
+type box struct { mu sync.Mutex; q []string; bytes int; wake chan struct{}; over bool }
+// 本体を読む手は待たない。画面が受け取らないまま8MBたまったら捨てて切る（画面は番号の続きから取り直す）
+func (b *box) put(s string) { b.mu.Lock(); if !b.over { b.q = append(b.q, s); b.bytes += len(s); if b.bytes > 8<<20 { b.q, b.over = nil, true } }; b.mu.Unlock(); select { case b.wake <- struct{}{}: default: } }
+func (b *box) take() ([]string, bool) { b.mu.Lock(); defer b.mu.Unlock(); q := b.q; b.q, b.bytes = nil, 0; return q, b.over }
+
+type Core struct {
+	mu    sync.Mutex
+	p     *proc
+	chans map[int]*box
+	next  int
+	acks  map[string][]chan struct{}
+	pong  time.Time
+	done  chan struct{} // いまの本体が消えたら閉じる
+}
+
+func (c *Core) boot() {
+	for {
+		t0 := time.Now()
+		cmd := exec.Command("bun", "core.ts", os.Getenv("REPO"), os.Getenv("DB"), "300")
+		cmd.Dir = os.Getenv("SRC")
+		cmd.Stderr = os.Stderr
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		in, _ := cmd.StdinPipe()
+		out, _ := cmd.StdoutPipe()
+		if err := cmd.Start(); err != nil { panic(err) }
+		p := &proc{cmd: cmd, in: in, hot: make(chan struct{})}
+		r := bufio.NewReaderSize(out, 1<<20)
+		for {
+			l, err := r.ReadString('\n')
+			if err != nil { panic(err) }
+			if l == "ready\n" { break }
+		}
+		fmt.Println("起動ms", time.Since(t0).Milliseconds())
+		c.mu.Lock()
+		c.p, c.pong, c.done = p, time.Now(), make(chan struct{})
+		c.mu.Unlock()
+		close(p.hot)
+		for {
+			l, err := r.ReadString('\n')
+			if err != nil { break }
+			l = l[:len(l)-1]
+			if l == "pong" { c.mu.Lock(); c.pong = time.Now(); c.mu.Unlock(); continue }
+			id, body, _ := strings.Cut(l, "\t")
+			c.mu.Lock()
+			if id == "!ok" { for _, a := range c.acks[body] { close(a) }; delete(c.acks, body); c.mu.Unlock(); continue }
+			n, _ := strconv.Atoi(id)
+			ch := c.chans[n]
+			c.mu.Unlock()
+			if ch != nil { ch.put(body) }
+		}
+		p.kill(); cmd.Wait()
+		c.mu.Lock()
+		close(c.done)
+		c.p = nil
+		c.chans = map[int]*box{}
+		c.mu.Unlock()
+	}
+}
+func (c *Core) cur() *proc { c.mu.Lock(); defer c.mu.Unlock(); return c.p }
+
+// 鼓動。固まっていたら殺して起こす。間違って殺しても害は無い（起動＝片づけ）
+func (c *Core) beat() {
+	for range time.Tick(500 * time.Millisecond) {
+		c.mu.Lock(); p, last := c.p, c.pong; c.mu.Unlock()
+		if p == nil { continue }
+		if time.Since(last) > 10*time.Second { p.kill(); continue }
+		go p.send("ping")
+	}
+}
+func (c *Core) Open(ctx context.Context, down *mygo.Channel[string]) error {
+	for c.cur() == nil { time.Sleep(5 * time.Millisecond) }
+	c.mu.Lock()
+	c.next++; id := c.next; b := &box{wake: make(chan struct{}, 1)}; c.chans[id] = b; p, done := c.p, c.done
+	c.mu.Unlock()
+	if p == nil { return nil }
+	p.send(strconv.Itoa(id) + "\t+")
+	down.Send("#" + strconv.Itoa(id))
+	gone := make(chan struct{})
+	go func() { defer close(gone); for { select { case <-b.wake: case <-done: return; case <-ctx.Done(): return }; q, over := b.take(); for _, m := range q { if down.Send(m) != nil { return } }; if over { return } } }()
+	select { case <-ctx.Done(): case <-gone: case <-done: return nil }
+	c.mu.Lock(); delete(c.chans, id); c.mu.Unlock(); go p.send(strconv.Itoa(id) + "\t-")
+	return nil
+}
+func (c *Core) Up(id int, m string) {
+	if strings.ContainsAny(m, "\n") { return }
+	if p := c.cur(); p != nil { p.send(strconv.Itoa(id) + "\t" + m) }
+}
+// 止める: 本体に頼み、0.3秒で返事が無ければ本体ごと殺し、起きた本体にもう一度同じことを頼む
+func (c *Core) Stop(id string, tag string) {
+	if tag == "固まる" { syscall.Kill(c.cur().cmd.Process.Pid, syscall.SIGSTOP) }
+	if tag == "落ちる" { syscall.Kill(c.cur().cmd.Process.Pid, syscall.SIGKILL) }
+	a := make(chan struct{})
+		for {
+		p := c.cur()
+		if p == nil { time.Sleep(2 * time.Millisecond); continue }
+		c.mu.Lock(); done := c.done; c.acks[id] = append(c.acks[id], a); c.mu.Unlock()
+		go p.send("!cancel\t" + id)
+		select { case <-a: return; case <-done: a = make(chan struct{}); time.Sleep(time.Millisecond); case <-time.After(300 * time.Millisecond): if c.cur() == p { p.kill(); for c.cur() == p { time.Sleep(time.Millisecond) } }; a = make(chan struct{}) }
+	}
+}
+func (c *Core) Cfg() string { return `{"vport":` + os.Getenv("VPORT") + `}` }
+func (c *Core) Log(s string) { fmt.Println(s); if s == "END" || strings.HasPrefix(s, "ERR") { os.Stdout.Sync(); if p := c.cur(); p != nil && os.Getenv("ORPHAN") == "" { p.kill() }; os.Exit(0) } }
+
+func main() {
+	c := the; *c = Core{chans: map[int]*box{}, acks: map[string][]chan struct{}{}}
+	mygo.Bind(c)
+	mygo.App.WhenReady(func() {
+		go c.boot()
+		go c.beat()
+		win := mygo.NewWindow(mygo.WindowOptions{Width: 700, Height: 500})
+		win.Page().LoadHTML("<!doctype html><body><script>"+js+"</script></body>", "mygo://localhost/")
+	})
+	if err := mygo.App.Run(); err != nil { panic(err) }
+}

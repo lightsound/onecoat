@@ -1,0 +1,12 @@
+import { Database } from "bun:sqlite"; import { mkdtempSync, writeFileSync, readFileSync, mkdirSync } from "node:fs"; import { join } from "node:path";
+import { Kernel } from "./kernel"; import { realFs, hash } from "./realfs";
+const root = mkdtempSync("/tmp/w/rev/e/r-"); mkdirSync(root + "/src"); const F = "src/a.ts", P = join(root, F); const lines = Array.from({ length: 40 }, (_, i) => `line${i}`); writeFileSync(P, lines.join("\n") + "\n");
+const m3 = (cur: any, from: any, to: any) => { const w = (n: string, s: any) => { writeFileSync(join(root, n), s ?? ""); return join(root, n); }; const r = Bun.spawnSync(["git", "merge-file", "-p", w("1", cur), w("2", from), w("3", to)]); return r.exitCode === 0 ? r.stdout.toString() : undefined; };
+const ai: any[] = []; const k = new Kernel({ fs: realFs(root), db: new Database(join(root, "d.db")), hash, merge: m3, startAI: (id, token) => { ai.push({ id, token }); }, killAI() {} });
+const c = k.connect(() => {}); k.recv(c, { t: "have", build: "b1", db: "", v: 0, n: 1, frames: {} }); const st = () => (k.rows(-1) as any[]).filter(r => r.t === "run").map(r => r.k + "=" + r.state).join(" ");
+const E: any = { A: ["line2\n", "AAA2\n"], B: ["line20\n", "BBB20\n"], C: ["line2\n", "CCC2\n"] };
+for (const id of "ABC") k.recv(c, { t: "start", id, file: F });
+writeFileSync(P, readFileSync(P, "utf8").replace("line35", "human35"));
+for (const a of ai) k.aiDone(a.id, a.token, (_f, cur) => cur!.split(E[a.id][0]).length === 2 ? cur!.replace(E[a.id][0], E[a.id][1]) : undefined);
+const show = (s: string) => { const x = readFileSync(P, "utf8"); console.log(s, "|", st(), "| 中身:", ["AAA2", "BBB20", "CCC2", "human35"].filter(q => x.includes(q)).join(" ")); };
+show("A,B,C(Aと同じ行)を並列＋人が別の行"); const t = performance.now(); k.cancel("A"); show("先に当てたAだけ戻す " + (performance.now() - t).toFixed(1) + "ms");

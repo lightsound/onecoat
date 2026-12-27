@@ -1,0 +1,3 @@
+.track-row { display: flex; align-items: center; gap: 16px; padding: 10px 12px; border-radius: var(--radius); width: 100%; min-width: 0; }
+.track-row:hover { background: var(--raised); }
+.track-row > .grow { flex: 1 1 0; min-width: 0; }

@@ -1,0 +1,7 @@
+// 仕様の文を確かめるテスト。
+import type { Page } from "./drive";
+export type T = { /** 文字で始まるボタンを押す。answer は見本の答えの名前か "届かない" "返事が消える" */ press: (label: string, answer?: string) => Promise<void>; /** 画面の外の出来事を起こす */ happen: (event: string) => Promise<void>; back: () => Promise<void>; open: (url: string) => Promise<void>; see: (text: string) => void; notSee: (text: string) => void; can: (label: string) => void; cannot: (label: string) => void; /** 出来事が起きないこと */ never: (event: string) => Promise<void>; page: Page };
+export type Test = { say: string; run: (t: T) => Promise<void> };
+/** say は仕様の文 */ export const test = (say: string, run: (t: T) => Promise<void>): Test => ({ say, run });
+export function tools(p: Page): T { const must = (x: string | undefined | false) => { if (x) throw new Error(x); if (p.errors.length) throw new Error("画面が壊れました: " + p.errors[0]); }; const has = (l: string) => p.buttons().some((b) => b.label.startsWith(l));
+  return { page: p, press: async (l, a) => must(await p.op({ press: l, answer: a })), happen: async (e) => must(await p.op({ event: e })), back: async () => must(await p.op({ back: true })), open: async (u) => must(await p.op({ open: u })), see: (t) => must(!p.text().includes(t) && `「${t}」が見えません。いまの画面: ${p.text().slice(0, 160)}`), notSee: (t) => must(p.text().includes(t) && `「${t}」が見えています`), can: (l) => must(!has(l) && `「${l}」を押せません`), cannot: (l) => must(has(l) && `「${l}」を押せてしまいます`), never: async (e) => { if (!(await p.op({ event: e }))) must(`「${e}」が起きてしまいます`); } }; }

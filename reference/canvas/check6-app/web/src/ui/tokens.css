@@ -1,0 +1,16 @@
+:root {
+  --bg: #e8ece5;
+  --surface: #f6f8f3;
+  --raised: #d8dfd4;
+  --text: #13211b;
+  --muted: #55655c;
+  --accent: #e8481c;
+  --onAccent: #ffffff;
+  --line: #bcc7bd;
+  --art1: #0f3d3e;
+  --art2: #f4b942;
+  --art3: #f2e8cf;
+  --art4: #7fb7a3;
+  --radius: 14px;
+  --font: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Hiragino Sans", "Noto Sans CJK JP", sans-serif;
+}

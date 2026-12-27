@@ -1,0 +1,146 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>キャンバス</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#dfe1e4;overscroll-behavior:none}
+#view{position:absolute;inset:0;overflow:hidden;cursor:grab}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#world iframe{position:absolute;left:0;top:0;width:1200px;height:800px;border:0;pointer-events:none;border-radius:6px}
+#world iframe.wait{visibility:hidden}
+#tag{position:absolute;left:12px;bottom:12px;font:600 13px/1.5 system-ui,"Hiragino Sans",sans-serif;background:#000a;color:#fff;padding:6px 12px;border-radius:8px;pointer-events:none}#tag:empty{display:none}
+@media (prefers-color-scheme:dark){html,body{background:#17191c}}
+</style>
+<div id="view"><div id="world"></div><div id="tag"></div></div>
+<script src="core.js"></script>
+<script>
+// q: id（この開き方の番号） task（base / swap / gesture / watch / free） mode（new=枠を作り直す / pool=枠を使い回す / ahead=使い回す＋止まる場所を予測） n frames（iframeのアドレス）
+const q=Object.fromEntries(new URLSearchParams(location.search)),n=+q.n,view=document.getElementById("view"),world=document.getElementById("world"),dpr=devicePixelRatio;
+let mode=q.mode||"ahead";
+const post=(p,b={})=>fetch("api/"+p,{method:"POST",body:JSON.stringify({id:+q.id,...b})}).catch(()=>{});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)),raf=()=>new Promise(r=>{let d;const t=setTimeout(()=>{if(!d){d=1;r(performance.now())}},1000);requestAnimationFrame(()=>{if(!d){d=1;clearTimeout(t);r(performance.now())}})});
+post("hello");addEventListener("unhandledrejection",e=>post("oops",{why:String(e.reason)}));addEventListener("error",e=>post("oops",{why:e.message}));
+const W=1200,H=800,G=80,cols=Math.max(1,Math.ceil(Math.sqrt(n*1.05))),rows=Math.ceil(n/cols);
+const cells=Array.from({length:n},(_,i)=>({i,x:(i%cols)*(W+G),y:Math.floor(i/cols)*(H+G),d:0,seen:false}));
+const cam={x:0,y:0,z:.3},CAP=24;let moved=0,gap=16,core=null;
+
+// ---- 本物の枠（24枚まで） ----
+const slots=[],by=new Map();let ticket=0,made=0,frameError="";
+function newFrame(){const f=document.createElement("iframe");f.className="wait";f.src=q.frames+"/stage.html";made++;const s={f,cell:null,t:0,ready:false,painted:false,up:false,job:null,entry:""};by.set(f,s);world.append(f);slots.push(s);return s}
+function drop(s){s.f.remove();by.delete(s.f);slots.splice(slots.indexOf(s),1)}
+function put(s,c){s.cell=c;s.t=++ticket;s.ready=s.painted=false;s.f.className="wait";s.f.style.transform=`translate(${c.x}px,${c.y}px)`;send(s)}
+function send(s){const p=pics[s.cell.i];s.entry=p.e;s.job={t:s.t,i:s.cell.i,entry:q.frames+"/"+p.e,scene:p.c,seed:p.s};if(s.up)s.f.contentWindow.postMessage(s.job,"*")}
+addEventListener("message",e=>{for(const s of slots)if(e.source===s.f.contentWindow){const m=e.data;
+  if(m.hello){s.up=true;if(s.job)s.f.contentWindow.postMessage(s.job,"*")}
+  if(m.t===s.t){if(m.error)frameError=m.error;if(m.ready){s.ready=true;s.at=performance.now();s.f.className="";const t=s.t;raf().then(raf).then(p=>{if(t===s.t){s.painted=true;s.paintAt=p}})}}return}});
+const holder=c=>slots.find(s=>s.cell===c);
+/** 欲しい画面の並び（近い順）に合わせて、枠を最大 k 枚入れ替える */
+function assign(list,k){const keep=new Set(list);
+  for(const c of list){if(k<=0)return;if(holder(c))continue;
+    let s=slots.length<CAP?null:slots.filter(s=>!s.cell||!keep.has(s.cell)).sort((a,b)=>far(b)-far(a))[0];
+    if(slots.length>=CAP&&!s)return;
+    if(mode==="new"){if(s)drop(s);s=newFrame()}else if(!s)s=newFrame();
+    put(s,c);k--}}
+const far=s=>s.cell?Math.hypot(cam.x+(s.cell.x+W/2)*cam.z-view.clientWidth/2,cam.y+(s.cell.y+H/2)*cam.z-view.clientHeight/2):1e9;
+
+// ---- 見えている画面、大きい画像、本物の割り当て ----
+/** カメラが at のときに見える画面を、中央に近い順に返す */
+function around(at,margin){const vw=view.clientWidth,vh=view.clientHeight,w=W*at.z,h=H*at.z,out=[];
+  for(const c of cells){const x=at.x+c.x*at.z,y=at.y+c.y*at.z;if(x+w>-vw*margin&&x<vw*(1+margin)&&y+h>-vh*margin&&y<vh*(1+margin)){c.seen=x+w>0&&x<vw&&y+h>0&&y<vh;c.d=Math.hypot(x+w/2-vw/2,y+h/2-vh/2)+(c.seen?0:1e6);out.push(c)}}
+  return out.sort((a,b)=>a.d-b.d)}
+const visible=()=>W*cam.z<200?[]:around(cam,0).slice(0,CAP);
+let guess=null,guesses=[];
+function lod(now){const still=now-moved>=120,w=W*cam.z;
+  core.want(w*dpr>340?around(cam,.4):[]);core.upload(still,gap);
+  if(mode==="ahead"&&!still){const g=predict(now);if(g){guess=g;guesses.push({t:now,g});if(W*g.z>=200)assign(around(g,0).slice(0,CAP),2)}return}
+  if(still&&w>=200)assign(around(cam,.15).slice(0,CAP),2)}
+
+// ---- 止まる場所の予測 ----
+// 直近の動きの速さを見て、落ち始めていたら「この減り方のまま進むと、どこで止まるか」を計算する
+const trail=[];
+function track(now){trail.push({t:now,x:cam.x,y:cam.y,z:Math.log(cam.z)});while(trail.length>2&&now-trail[0].t>170)trail.shift()}
+function predict(now){const k=trail.length;if(k<6)return null;const a=trail[0],m=trail[k>>1],b=trail[k-1];
+  const d1=m.t-a.t,d2=b.t-m.t;if(d1<20||d2<20)return null;
+  const zooming=Math.abs(b.z-a.z)>.002;
+  // 拡大縮小は倍率の対数で、移動は画面上の距離で見る
+  const v1=zooming?(m.z-a.z)/d1:Math.hypot(m.x-a.x,m.y-a.y)/d1,v2=zooming?(b.z-m.z)/d2:Math.hypot(b.x-m.x,b.y-m.y)/d2;
+  if(!zooming&&v2<.12&&v2<=v1)return{...cam};                          // もうほとんど止まっている
+  if(Math.abs(v2)<1e-6||v2/v1<=0||v2/v1>.93)return null;             // まだ落ち始めていない
+  const tau=((d1+d2)/2)/Math.log(v1/v2),vNow=v2*Math.exp(-d2/2/tau);
+  if(tau>900||(!zooming&&Math.abs(vNow)*tau>view.clientWidth*1.2))return null; // 遠すぎる予測は使わない
+  const cx=view.clientWidth/2,cy=view.clientHeight/2;
+  if(zooming){const z=Math.min(2,Math.max(.02,Math.exp(b.z+vNow*tau*.65))),r=z/cam.z,dz=Math.exp(b.z-a.z)-1;
+    // 動かない1点（指の位置）を割り出して、そこを中心に広げる
+    const fx=Math.abs(dz)>1e-4?(a.x*Math.exp(b.z-a.z)-b.x)/dz:cx,fy=Math.abs(dz)>1e-4?(a.y*Math.exp(b.z-a.z)-b.y)/dz:cy;return{x:fx-(fx-cam.x)*r,y:fy-(fy-cam.y)*r,z}}
+  const L=Math.hypot(b.x-m.x,b.y-m.y)||1,go=vNow*tau;return{x:cam.x+(b.x-m.x)/L*go,y:cam.y+(b.y-m.y)/L*go,z:cam.z}}
+
+function apply(){const m=matchMedia("(prefers-color-scheme:dark)").matches;core.draw(cam,W*cam.z*dpr>340,view.clientWidth,view.clientHeight,Math.round(view.clientWidth*dpr),Math.round(view.clientHeight*dpr),m);world.style.transform=`translate(${cam.x}px,${cam.y}px) scale(${cam.z})`}
+const lift=on=>{world.style.willChange=on?"transform":""};
+const center=z=>{cam.z=z;cam.x=(view.clientWidth-cols*(W+G)*z)/2;cam.y=(view.clientHeight-rows*(H+G)*z)/2};
+const fitZ=()=>Math.min(view.clientWidth/(cols*(W+G)),view.clientHeight/(rows*(H+G)))*.96;
+const allLive=()=>visible().every(c=>holder(c)?.ready);
+const sums=g=>{const s=g.reduce((a,b)=>a+b,0),w=g.filter(x=>x>34).reduce((a,b)=>a+b,0);return{fps:+(g.length/Math.max(1,s)*1000).toFixed(1),worst:Math.round(Math.max(0,...g)),slow:Math.round(w/Math.max(1,s)*100)}};
+const mid=a=>{const s=[...a].sort((x,y)=>x-y);return s.length?s[s.length>>1]:0},p90=a=>{const s=[...a].sort((x,y)=>x-y);return s.length?s[Math.min(s.length-1,Math.floor(s.length*.9))]:0};
+let hidden=document.hidden;document.addEventListener("visibilitychange",()=>{if(document.hidden)hidden=true});
+
+// ---- 画像と画面の版 ----
+let pics=[],seq=0;
+async function sync(wait){const r=await(await fetch(`api/pics?since=${wait?seq:-1}`,{cache:"no-store"})).json();seq=r.seq;pics=r.pics;core.setVersions(pics.map(p=>p.v));
+  for(const s of slots)if(s.cell&&s.entry!==pics[s.cell.i].e){s.t=++ticket;s.ready=s.painted=false;s.redo=performance.now();send(s)}}   // 見えている本物は、枠を隠さずに中身だけ入れ替える
+async function ready(){await sync(false);const t0=performance.now();while(!core.settled()&&!core.error&&performance.now()-t0<20000){core.upload(true,16);await raf()}if(core.error)throw new Error(core.error)}
+
+// ---- 確かめ：枠を使い回す ----
+async function swapTest(){center(.3);cam.x=cam.y=20;apply();const pick=(o)=>cells.slice(o,o+CAP);
+  const until=async f=>{const t0=performance.now();while(!f()&&performance.now()-t0<15000&&!frameError)await sleep(1);if(frameError)throw new Error(frameError)};
+  const batch=async(fresh,off)=>{const t0=performance.now();if(fresh){for(const s of[...slots])drop(s);for(const c of pick(off))put(newFrame(),c)}else{const l=pick(off);slots.forEach((s,k)=>put(s,l[k]))}
+    let last=await raf(),worst=0;while(!slots.every(s=>s.painted)&&performance.now()-t0<15000){const t=await raf();worst=Math.max(worst,t-last);last=t}if(frameError)throw new Error(frameError);return{ms:Math.max(...slots.map(s=>s.paintAt))-t0,ready:Math.max(...slots.map(s=>s.at))-t0,worst}};
+  const one=async(fresh,k)=>{const t0=performance.now();let s;if(fresh){drop(slots[0]);s=newFrame()}else s=slots[k%CAP];put(s,cells[k%n]);await until(()=>s.painted);return s.paintAt-t0};
+  const out={new24:[],pool24:[],newWorst:0,poolWorst:0,new1:[],pool1:[]};await batch(true,0);
+  for(let r=0;r<3;r++)for(const fresh of r%2?[true,false]:[false,true]){const b=await batch(fresh,(r*37+(fresh?90:150))%(n-CAP));(fresh?out.new24:out.pool24).push(b.ms);const k=fresh?"newWorst":"poolWorst";out[k]=Math.max(out[k],b.worst);await sleep(150)}
+  for(let r=0;r<12;r++)for(const fresh of r%2?[true,false]:[false,true]){(fresh?out.new1:out.pool1).push(await one(fresh,r*7+(fresh?3:0)));await sleep(20)}
+  post("result",{swap:{new24:mid(out.new24),pool24:mid(out.pool24),newWorst:Math.round(out.newWorst),poolWorst:Math.round(out.poolWorst),new1:mid(out.new1),pool1:mid(out.pool1),new1p:p90(out.new1),pool1p:p90(out.pool1)}})}
+
+// ---- 確かめ：指の動きをまねて動かし、止まってから本物がそろうまでを測る ----
+// 指で動かす → 離す → 惰性で減速、をまねる。4回に1回は、減速の途中でもう一度動かす（予測が外れる場面）
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function panPlan(r){const vw=view.clientWidth,vh=view.clientHeight,TW=cols*(W+G)*cam.z,TH=rows*(H+G)*cam.z;
+  const tx=vw/2-TW*(.15+.7*r()),ty=vh/2-TH*(.15+.7*r()),a0=Math.atan2(ty-cam.y,tx-cam.x),flicks=r()<.25?2:1,list=[];let at=0;
+  for(let i=0;i<flicks;i++){const V=900+2300*r(),hold=140+160*r(),tau=220+230*r(),a=a0+(i?(r()-.5)*1.6:0);list.push({at,V,hold,tau,a,w:r()*6});at+=hold+120+tau*(.5+r())}
+  return t=>{let f=list[0];for(const g of list)if(t>=g.at)f=g;const u=t-f.at;let v=u<100?f.V*u/100:u<f.hold?f.V*(1+.12*Math.sin(u/17+f.w)):f.V*Math.exp(-(u-f.hold)/f.tau);const more=list.at(-1).at>t;if(u>f.hold&&v<18)return more?{v:0,a:f.a}:null;return{v,a:f.a}}}
+async function gestures(){const r=rng(20261223),lag=[],g=[],cover={p:[],z:[]},idle=[],avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length*100:0;let hit=0,count=0,share=0;
+  center(.3);apply();for(let t0=performance.now();performance.now()-t0<9000;){const t=await raf();lod(t);apply();if(t-t0>600&&allLive())break}
+  const kinds="pppzppzppzppzppz";
+  for(const kind of kinds){moved=performance.now();trail.length=0;guess=null;guesses=[];lift(true);let last=await raf();const t0=last;let stop=0;
+    if(kind==="p"){const f=panPlan(r);for(;;){const s=f(last-t0);if(!s||last-t0>4000)break;const dt=Math.min(50,gap);cam.x+=Math.round(Math.cos(s.a)*s.v*dt/1000);cam.y+=Math.round(Math.sin(s.a)*s.v*dt/1000);moved=last;track(last);apply();lod(last);const t=await raf();g.push(gap=t-last);last=t}}
+    else{const z0=Math.log(cam.z),target=(210+460*r())/W,z1=Math.log(Math.abs(target/cam.z-1)<.25?target*1.5:target),ms=480+400*r(),fx=view.clientWidth*(.3+.4*r()),fy=view.clientHeight*(.3+.4*r());
+      for(;;){const p=(last-t0)/ms;if(p>=1)break;const e=p*p*p*(10-15*p+6*p*p),z=Math.exp(z0+(z1-z0)*e),k=z/cam.z;cam.x=fx-(fx-cam.x)*k;cam.y=fy-(fy-cam.y)*k;cam.z=z;moved=last;track(last);apply();lod(last);const t=await raf();g.push(gap=t-last);last=t}}
+    lift(false);stop=moved;const list=visible();count++;const okNow=list.filter(c=>holder(c)?.ready).length;share+=okNow/Math.max(1,list.length);if(okNow===list.length)hit++;
+    if(mode==="ahead"){const e=guesses.filter(x=>x.t<=stop-200).at(-1),s=new Set(e?around(e.g,0).slice(0,CAP):[]);around(cam,0);cover[kind].push(list.filter(c=>s.has(c)).length/Math.max(1,list.length))}
+    let l=last;while(!allLive()&&l-stop<5000){lod(l);apply();const t=await raf();idle.push(gap=t-l);l=t;if(frameError||core.error)throw new Error(frameError||core.error)}lag.push(okNow===list.length?0:l-stop);
+    const until=l+420;while(l<until){lod(l);apply();const t=await raf();idle.push(gap=t-l);l=t}}
+  post("result",{gest:{count,hit,share:share/count*100,coverPan:avg(cover.p),coverZoom:avg(cover.z),lag:mid(lag),lagWorst:Math.max(...lag),move:sums(g),idleWorst:Math.round(Math.max(0,...idle)),made}, hidden})}
+
+// ---- 見張り：画像が変わったら、GPUに入り終わった時刻を知らせる ----
+function watch(){let told=-1,open=false,warm=90,g=[],l=performance.now(),max=0;center(.3);cam.x=cam.y=20;apply();
+  (async()=>{for(;;){try{await sync(true)}catch(e){await sleep(300)}}})();
+  (async()=>{for(;;){const t=await raf();gap=t-l;max=Math.max(max,gap);l=t;if(warm-->0)core.redraw();lod(t);apply();if(!open&&allLive()){open=true;post("hello",{live:true})}
+    if(core.error||frameError){post("result",{error:core.error||frameError});return}
+    const redo=slots.filter(s=>s.redo);if(redo.length&&redo.every(s=>s.ready)){post("drawn",{live:Math.max(...redo.map(s=>s.at-s.redo)),frames:redo.length});for(const s of redo)s.redo=0}
+    if(seq!==told&&core.settled()){told=seq;post("drawn",{seq,worst:Math.round(max)});max=0}}})()}
+
+// ---- 手で動かす ----
+function free(){const tag=document.getElementById("tag");let last=null,from=null,turn=0;watch();center(.3);
+  let t;const go=()=>{const now=performance.now();if(!from){from={...cam};guess=null;guesses=[];trail.length=0}moved=now;track(now);lift(true);clearTimeout(t);t=setTimeout(stopped,120);apply()};
+  // 止まるたびに「予測あり」と「予測なし」を交互に替えて、同じ手つきで比べる
+  async function stopped(){lift(false);const at=moved,far=Math.hypot(cam.x-from.x,cam.y-from.y)+Math.abs(Math.log(cam.z/from.z))*500;from=null;const list=visible(),ok=list.filter(c=>holder(c)?.ready&&holder(c).at<=at+17).length;if(!list.length||far<150)return;const was=mode;
+    while(!allLive()&&performance.now()-at<5000){if(moved!==at)return;await raf()}const ms=ok===list.length?0:performance.now()-at;
+    post("hand",{mode:was,ms,ok,all:list.length});tag.textContent=`${was==="ahead"?"予測あり":"予測なし"}：止まってから ${Math.round(ms)}ミリ秒で全部本物（止まった瞬間 ${ok}/${list.length}枚）`;if(moved===at)mode=was==="ahead"?"pool":"ahead"}
+  const zoomAt=(x,y,k)=>{const z=Math.min(2,Math.max(.02,cam.z*k));k=z/cam.z;cam.x=x-(x-cam.x)*k;cam.y=y-(y-cam.y)*k;cam.z=z;go()};
+  view.addEventListener("wheel",e=>{e.preventDefault();if(e.ctrlKey||e.metaKey)zoomAt(e.clientX,e.clientY,Math.exp(-Math.max(-20,Math.min(20,e.deltaY))*.01));else{cam.x-=e.deltaX;cam.y-=e.deltaY;go()}},{passive:false});
+  let g0=1;view.addEventListener("gesturestart",e=>{e.preventDefault();g0=e.scale});view.addEventListener("gesturechange",e=>{e.preventDefault();zoomAt(e.clientX,e.clientY,e.scale/g0);g0=e.scale});view.addEventListener("gestureend",e=>e.preventDefault());
+  view.addEventListener("pointerdown",e=>{view.setPointerCapture(e.pointerId);view.onpointermove=m=>{cam.x+=m.movementX;cam.y+=m.movementY;go()}});view.addEventListener("pointerup",()=>view.onpointermove=null)}
+
+async function base(){const g=[];let l=await raf();await sleep(300);l=await raf();for(let i=0;i<60;i++){const t=await raf();g.push(t-l);l=t}g.sort((a,b)=>a-b);const be=await makeBackend(view);
+  const f=document.createElement("iframe");f.src=q.frames+"/stage.html";const ok=new Promise(r=>{addEventListener("message",e=>e.data?.hello&&r(true));setTimeout(()=>r(false),5000)});document.body.append(f);
+  await post("result",{hz:Math.round(1000/g[30]),dpr,w:view.clientWidth,h:view.clientHeight,frames:await ok,hidden,draw:be.name,bc:be.bc,why:be.why||""})}
+(async()=>{if(q.task==="base")return base();if(q.task==="blank")return;core=makeCore(await makeBackend(view),cells);await ready();
+  if(mode!=="new"||q.task!=="gesture")while(slots.length<CAP)newFrame();const t0=performance.now();while(!slots.every(s=>s.up)&&performance.now()-t0<15000)await sleep(5);
+  await({swap:swapTest,gesture:gestures,watch,free})[q.task]?.()})().catch(e=>post("result",{error:String(e?.message??e)}));
+</script></html>

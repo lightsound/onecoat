@@ -1,0 +1,6 @@
+// ツール専用の検査: classは決まった文字列だけ / (--変数) は存在するものだけ
+import fs from "node:fs";
+const theme = new Set(fs.readFileSync("src/ui/theme.css", "utf8").match(/--[\w-]+(?=\s*:)/g)); const sdk = /^--(?:anchor-(?:width|height)|available-(?:width|height)|transform-origin|arrow-offset|active-tab-\w+|dialog-stack|drawer-\w+|keyboard-inset|visual-viewport-\w+|toast-\w+|sheet-backdrop)$/;
+export default { meta: { name: "onecoat" }, rules: {
+  "static-class": { create: c => ({ JSXAttribute(n) { if (n.name.name === "class" && n.value?.type !== "Literal" && !(n.value?.expression?.type === "MemberExpression")) c.report({ node: n, message: "classは決まった文字列1つで書く。状態の切り替えは data-属性と data-名前: で行う。" }); } }) },
+  "known-vars": { create: c => { const local = new Set(), used = []; return { JSXAttribute(n) { if (n.name.name === "style" && n.value?.expression?.type === "ObjectExpression") for (const p of n.value.expression.properties) local.add(p.key?.value); if (n.name.name === "class" && n.value?.type === "Literal") for (const m of n.value.value.matchAll(/\(([\w-]+:)?(--[\w-]+)\)/g)) used.push([n, m[2]]); }, "Program:exit"() { for (const [n, v] of used) if (!theme.has(v) && !sdk.test(v) && !local.has(v)) c.report({ node: n, message: `${v} という変数はありません。` }); } }; } } } };

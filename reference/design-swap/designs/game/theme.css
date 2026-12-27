@@ -1,0 +1,8 @@
+@import "@fontsource-variable/space-grotesk";
+@theme {
+  --font-sans: "Space Grotesk Variable", "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", sans-serif;
+  --color-page: #0d0f1a; --color-panel: #171a2b; --color-ink: #eef0ff; --color-sub: #a0a6cc; --color-line: #343a5e;
+  --color-accent: #b6ff3c; --color-accent-ink: #10130a; --color-soft: #242a47; --color-alert: #ff7a90;
+  --radius-box: 2px; --radius-button: 0px; --shadow-box: 0 0 0 1px #343a5e;
+  --spacing-icon: 1.25rem; --font-weight-title: 700;
+}

@@ -1,0 +1,7 @@
+import axe from "axe-core"; import "./ui.css";
+// 本当に押せるか: 画面の中に出し、真ん中を押したときにそのボタンに当たるか
+(globalThis as any).__hit = import.meta.env.VITE_HIT ? (e: HTMLElement) => { const t = (e.closest("label") ?? e) as HTMLElement; t.scrollIntoView({ block: "nearest" }); const r = t.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return "が見えません"; const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (!top || !t.contains(top)) return `の上に別の物があって押せません（${top?.tagName ?? "画面の外"}）`; for (let x: any = t; x instanceof HTMLElement; x = x.parentElement) if (getComputedStyle(x).opacity === "0") return "が透明です"; } : undefined;
+// 崩れを自動で調べる
+export async function look(root: HTMLElement) { const bad: string[] = [], W = document.documentElement.clientWidth; if (document.documentElement.scrollWidth > W + 1) bad.push("横にはみ出し");
+  for (const e of root.querySelectorAll<HTMLElement>("*")) { const s = getComputedStyle(e); if (e.scrollHeight > e.clientHeight + 2 && s.overflowY === "hidden" && e.textContent) bad.push("文字が切れる " + e.tagName); if (e.matches("button,a.btn")) { const r = e.getBoundingClientRect(); if (r.height && r.height < 24) bad.push("小さい " + e.textContent); } }
+  const r = await axe.run(root, { runOnly: ["color-contrast", "label", "select-name", "button-name", "link-name", "aria-valid-attr", "aria-required-attr"] }); for (const v of r.violations) bad.push("axe " + v.id); return [...new Set(bad)]; }

@@ -1,0 +1,11 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>舞台</title><style id="css"></style><div id="root"></div>
+<script type="module">
+// キャンバスの本物の枠。親から「この画面にして」と言われるたびに、中身だけを差し替える
+import { show } from "./stage.js";
+const told = (m) => parent.postMessage(m, "*");
+let line = Promise.resolve();
+addEventListener("message", (e) => { const j = e.data; if (!j?.entry) return;
+  line = line.then(async () => { try { await show(j); told({ t: j.t, ready: true });
+  } catch (x) { told({ t: j.t, error: String(x) }) } }); });
+told({ hello: true });
+</script></html>

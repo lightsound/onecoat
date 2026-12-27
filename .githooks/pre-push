@@ -1,0 +1,9 @@
+#!/bin/sh
+# AIがうっかりmainに送るのを、命令の書き方によらず手元で止める。本当の守りはGitHub側の設定（docs/undecided.md のQ1）。
+while read -r _ _ remote _; do
+  if [ "$remote" = "refs/heads/main" ]; then
+    echo "mainには直接送らない。ブランチを送ってPRを作る（.githooks/pre-push）" >&2
+    exit 1
+  fi
+done
+exit 0

@@ -1,0 +1,2 @@
+run() { echo "-- $1"; shift; rm -f /tmp/w/hp; mkfifo /tmp/w/hp; (sleep 5 > /tmp/w/hp) & ("$@" /tmp/w/app/resources/host.mjs /tmp/w/repo < /tmp/w/hp > /tmp/w/ho 2>/tmp/w/he; echo "exit $?" >> /tmp/w/ho) & sleep 3.5; u=$(grep -oE 'http://[^"]*' /tmp/w/ho | head -1); [ -n "$u" ] && curl -s ${u}ui/parts.tsx | head -c 160; echo; sleep 3; cat /tmp/w/ho; head -5 /tmp/w/he; }
+cd /tmp; run node node; run "bun同梱(ふつう)" env BUN_BE_BUN=1 /tmp/w/app/core/core-jit; run "bun同梱(AOT)" env BUN_BE_BUN=1 /tmp/w/app/core/core-aot

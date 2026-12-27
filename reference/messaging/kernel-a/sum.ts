@@ -1,0 +1,1 @@
+import { readdirSync, readFileSync } from "node:fs"; const d = "../out/"; const t: any = {}; let n = 0, bad = 0; for (const f of readdirSync(d)) { const s = readFileSync(d + f, "utf8"); if (!s) continue; const j = JSON.parse(s); n += j.n; bad += j.破れ; if (j.first) console.log(j.first); for (const k in j.stats) t[k] = (t[k] ?? 0) + j.stats[k]; } console.log({ n, bad, t });
