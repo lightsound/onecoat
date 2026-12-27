@@ -14,6 +14,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha1" //nolint:gosec // WebSocketの決まりの計算
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -25,6 +27,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing/fstest"
 	"time"
 
@@ -35,8 +38,8 @@ import (
 const trialHost = `<!doctype html><meta charset="utf-8"><title>Onecoat 試し</title>
 <body style="font:14px system-ui;margin:12px">Onecoatの試し。数秒で自動で閉じます。<div id="frames"></div>
 <script>
-window.counts={a:0,b:0};
-addEventListener("message",e=>{if(e.data==="a"||e.data==="b")window.counts[e.data]++});
+window.counts={a:0,b:0};window.talk=[];
+addEventListener("message",e=>{if(e.data==="a"||e.data==="b")window.counts[e.data]++;else if(typeof e.data==="string"&&e.data.startsWith("talk:"))window.talk.push(e.data.slice(5))});
 window.start=(a,b)=>{for(const u of [a,b]){const f=document.createElement("iframe");f.src=u;f.width=400;f.height=200;document.getElementById("frames").append(f)}};
 window.hang=()=>{document.querySelector("iframe").contentWindow.postMessage("hang","*")};
 </script>`
@@ -46,6 +49,12 @@ window.hang=()=>{document.querySelector("iframe").contentWindow.postMessage("han
 const trialFrame = `<!doctype html><meta charset="utf-8"><body style="font:14px system-ui;margin:0;background:COLOR">映した画面 NAME<script>
 setInterval(()=>parent.postMessage("NAME","*"),100);
 addEventListener("message",e=>{if(e.data==="hang"){for(;;){}}});
+if("NAME"==="b"){
+const say=(w)=>parent.postMessage("talk:"+w,"*");
+try{const s=new WebSocket("ws://"+location.host+"/ws");s.onopen=()=>say("ws-open");s.onmessage=()=>say("ws-msg");s.onerror=()=>say("ws-error");s.onclose=(e)=>say("ws-close-"+e.code)}catch(e){say("ws-throw")}
+try{const es=new EventSource("/sse");es.onmessage=()=>{say("sse-msg");es.close()};es.onerror=()=>say("sse-error")}catch(e){say("sse-throw")}
+fetch("/b").then(r=>say("fetch-"+r.status),()=>say("fetch-error"));
+}
 </script>`
 
 var trialOrders = []string{"off", "before", "after", "same", "sub"}
@@ -74,6 +83,7 @@ type trialResult struct {
 	Hung     bool   `json:"hung"`     // 固まらせた1枚が、本当に止まったか
 	GPU      string `json:"gpu"`      // webgpu / no-adapter / none
 	Pixels   string `json:"pixels"`   // 画素のまま撮った結果
+	Talk     string `json:"talk"`     // 枠の中から、自分のサーバーへ知らせの道（WebSocketなど）を開けたか
 	Shots    string `json:"shots"`    // 3つの撮り方で、枠の中（赤と青）が写った画素の数
 	Note     string `json:"note"`
 }
@@ -153,6 +163,9 @@ func trialReport(lines []string) string {
 		if r.GPU != "" {
 			fmt.Fprintf(&b, "  WebGPU: %s\n", r.GPU)
 		}
+		if r.Talk != "" {
+			fmt.Fprintf(&b, "  枠の中から知らせの道を開けたか: %s\n", r.Talk)
+		}
 		if r.Shots != "" {
 			fmt.Fprintf(&b, "  枠の中が絵に写るか（赤と青の画素の数）: %s\n", r.Shots)
 		}
@@ -162,6 +175,27 @@ func trialReport(lines []string) string {
 	}
 	b.WriteString("\n機械用:\n" + strings.Join(lines, "\n"))
 	return b.String()
+}
+
+// trialSockets は、代わりのアプリに届いた WebSocket のつなぎの数。
+var trialSockets atomic.Int32
+
+// trialSocket は、WebSocket のつなぎを受けて、ひとこと送る（枠の中から知らせの道が開くかを見るだけ。部品は使わない）。
+func trialSocket(w http.ResponseWriter, q *http.Request) {
+	trialSockets.Add(1)
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		return
+	}
+	conn, _, err := hj.Hijack()
+	if err != nil {
+		return
+	}
+	sum := sha1.Sum([]byte(q.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")) //nolint:gosec // WebSocketの決まりの計算
+	_, _ = conn.Write([]byte("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + base64.StdEncoding.EncodeToString(sum[:]) + "\r\n\r\n"))
+	_, _ = conn.Write([]byte{0x81, 2, 'h', 'i'})
+	time.Sleep(3 * time.Second)
+	_ = conn.Close()
 }
 
 // trialOne は、1つの順番を、本物の窓で試す。結果は "TRIAL {…}" の1行で出す。
@@ -179,6 +213,11 @@ func trialOne(order string) {
 			_, _ = w.Write([]byte(strings.ReplaceAll(strings.ReplaceAll(trialFrame, "NAME", n), "COLOR", color)))
 		})
 	}
+	mux.HandleFunc("/ws", trialSocket)
+	mux.HandleFunc("/sse", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: hello\n\n"))
+	})
 	go func() { _ = http.Serve(ln, mux) }()
 	port := ln.Addr().(*net.TCPAddr).Port
 	// a.localhost のような名前は、IPv6の自分（::1）を指すことがある。同じ番号で、そちらでも待つ（無理なら、IPv4だけ）
@@ -298,6 +337,10 @@ func trialRun(w *mygo.Window, order string, port int) {
 	if !r.Frames {
 		r.Note = "別の住所の画面が映らない、または親に知らせが届かない"
 		trialEnd(r)
+	}
+	time.Sleep(time.Second)
+	if s, ok := evalIn(p, 2*time.Second, `return (window.talk||[]).join(" ")`); ok {
+		r.Talk = fmt.Sprintf("%s / サーバーに届いたつなぎ %d", s, trialSockets.Load())
 	}
 	if order == "off" {
 		r.Pixels = trialPixels(p)

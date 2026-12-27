@@ -39,6 +39,9 @@ function guard(secret) {
   return {
     name: "onecoat-guard",
     enforce: "pre",
+    transformIndexHtml() {
+      return [{ tag: "script", children: HOT_SHIM, injectTo: "head-prepend" }];
+    },
     configureServer(server) {
       server.middlewares.use((q, r, next) => {
         r.setHeader("referrer-policy", "same-origin");
@@ -49,12 +52,53 @@ function guard(secret) {
         }
         next();
       });
+      relayHot(server);
       // 知らない相手のつなぎ（直した知らせの道）は、Viteに渡す前に切る
       server.httpServer?.prependListener("upgrade", (q, socket) => {
-        if (!knows(q)) socket.destroy();
+        const ok = knows(q);
+        talk(`つなぎ: 名前 ${String(q.headers.host).split("-")[0]} 通す ${ok} 出どころ ${q.headers.origin ? "あり" : "なし"} 合言葉 ${String(q.url).includes("token=")}`);
+        if (!ok) socket.destroy();
       });
+      server.watcher.on("change", (f) => talk(`変わった: ${path.basename(f)} つないでいる相手 ${server.ws.clients.size}`));
     },
   };
+}
+
+// 「変わった」の知らせを、Viteのいつもの道（WebSocket）のほかに、読むだけの道（EventSource）でも枠へ送る。
+// Macの窓でサイト分離を入れると、枠の中からWebSocketが開かない（2026-12-27、GitHubが貸すMac。docs/unverified.md の M-9）。
+// 口は増やさない。同じ番号の、同じ守りの内側に道を1つ足すだけ。
+const HOT = "/__onecoat/hot";
+
+function relayHot(server) {
+  const ears = new Set();
+  server.middlewares.use((q, r, next) => {
+    if ((q.url ?? "").split("?")[0] !== HOT) return next();
+    r.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
+    r.write(`data: ${JSON.stringify({ type: "connected" })}\n\n`);
+    ears.add(r);
+    q.on("close", () => ears.delete(r));
+  });
+  const also = (hot) => {
+    if (!hot || hot.onecoat) return;
+    const send = hot.send.bind(hot);
+    hot.onecoat = true;
+    hot.send = (...a) => {
+      const said = JSON.stringify(typeof a[0] === "string" ? { type: "custom", event: a[0], data: a[1] } : a[0]);
+      talk(`知らせ: ${typeof a[0] === "string" ? "custom" : a[0]?.type} 聞いている枠 ${ears.size}`);
+      for (const r of ears) r.write(`data: ${said}\n\n`);
+      return send(...a);
+    };
+  };
+  also(server.ws);
+  also(server.environments?.client?.hot);
+}
+
+/** 枠の画面の先頭に入れる小さなコード。Viteの知らせの道だけを、読むだけの道に差し替える（アプリ自身のWebSocketは触らない） */
+const HOT_SHIM = `(()=>{const N=window.WebSocket;class S extends EventTarget{constructor(){super();this.OPEN=1;this.readyState=0;this.es=new EventSource(${JSON.stringify(HOT)});this.es.onopen=()=>{this.readyState=1;this.dispatchEvent(new Event("open"))};this.es.onmessage=(e)=>this.dispatchEvent(new MessageEvent("message",{data:e.data}))}send(){}close(){this.es.close();this.readyState=3;this.dispatchEvent(new Event("close"))}}window.WebSocket=new Proxy(N,{construct:(t,a)=>a[1]==="vite-hmr"?new S():new t(...a)})})();`;
+
+/** 調べるときだけ（MIRROR_TALK=1）、つなぎと変化を1行ずつ出す。秘密の名前は出さない */
+function talk(line) {
+  if (process.env.MIRROR_TALK === "1") console.error("[mirror] " + line);
 }
 
 /** 大文字や、%で書き換えた形でも見逃さない */

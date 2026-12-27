@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -82,7 +83,7 @@ func selftest(w *mygo.Window, loaded <-chan struct{}) {
 		// 枠の中のアプリが動いているか。相手のVite+は、最初の1回だけ部品をまとめ直すので、20秒まで待つ
 		alive := 0.0
 		for range 10 {
-			if alive = frameAlive(w); alive >= n {
+			if alive = frameAlive(w, "fixture-alive", 2*time.Second); alive >= n {
 				break
 			}
 		}
@@ -105,6 +106,12 @@ func selftest(w *mygo.Window, loaded <-chan struct{}) {
 				os.Exit(1)
 			}
 			fmt.Println("枠の絵（Mac、まだ写らない）:", why)
+		}
+		if file := os.Getenv("SELFTEST_EDIT"); file != "" {
+			if why := editShows(w, file, n); why != "" {
+				fmt.Println("通しでだめ:", why)
+				os.Exit(1)
+			}
 		}
 		fmt.Println("枠:", n, "枚")
 	}
@@ -197,16 +204,64 @@ func frameClues(w *mygo.Window) string {
 	return said
 }
 
-// frameAlive は、枠の中のアプリが動いているか（知らせを送ってくるか）を2秒聞き、送ってきた枠の数を返す。
-func frameAlive(w *mygo.Window) float64 {
-	heard, err := mygo.EvalAs[float64](w.Page(), `
-const from=new Set();const on=(e)=>{if(e.data==="fixture-alive")from.add(e.source)};addEventListener("message",on);
-await new Promise(r=>setTimeout(r,2000));removeEventListener("message",on);return from.size`)
+// frameAlive は、枠の中のアプリが動いているか（word の知らせを送ってくるか）を wait の間聞き、送ってきた枠の数を返す。
+func frameAlive(w *mygo.Window, word string, wait time.Duration) float64 {
+	heard, err := mygo.EvalAs[float64](w.Page(), fmt.Sprintf(`
+const from=new Set();const on=(e)=>{if(e.data===%q)from.add(e.source)};addEventListener("message",on);
+await new Promise(r=>setTimeout(r,%d));removeEventListener("message",on);return from.size`, word, wait.Milliseconds()))
 	if err != nil {
 		fmt.Println("枠の知らせを聞けない:", err)
 		return 0
 	}
 	return heard
+}
+
+// editShows は、映しているアプリのファイルを1か所直して保存し、全部の枠が新しいコードで動くまでの時間を見る。
+// 直したらすぐ変わる（段階2）。確かめ用アプリは、知らせの言葉を変えると、新しい言葉を送ってくる。
+func editShows(w *mygo.Window, file string, n float64) string {
+	code, err := os.ReadFile(file)
+	if err != nil {
+		return "直すファイルを読めない: " + err.Error()
+	}
+	if !bytes.Contains(code, []byte("fixture-alive")) {
+		return "直す所が見つからない"
+	}
+	start := time.Now()
+	if err := os.WriteFile(file, bytes.Replace(code, []byte("fixture-alive"), []byte("fixture-edited"), 1), 0o600); err != nil {
+		return "直したファイルを書けない: " + err.Error()
+	}
+	got := 0.0
+	for time.Since(start) < 20*time.Second {
+		if got = frameAlive(w, "fixture-edited", 300*time.Millisecond); got >= n {
+			fmt.Printf("直して保存してから、%v枚の枠が全部変わるまで: %dミリ秒以内\n", n, time.Since(start).Milliseconds())
+			return ""
+		}
+	}
+	return fmt.Sprintf("直して保存しても、変わった枠は %v枚のうち %v枚。%s", n, got, editClues(w))
+}
+
+// editClues は、直しても枠が変わらないときの手がかり（古いコードのまま動いている枠の数と、起こす役が新しいコードを出しているか）。
+func editClues(w *mygo.Window) string {
+	said := fmt.Sprint("手がかり: 古いままの枠 ", frameAlive(w, "fixture-alive", time.Second), "枚")
+	src, err := mygo.EvalAs[string](w.Page(), "return document.querySelector('iframe')?.src ?? ''")
+	u, bad := url.Parse(src)
+	if err != nil || bad != nil || src == "" {
+		return said + " / 枠の住所が読めない"
+	}
+	req, err := http.NewRequest(http.MethodGet, "http://127.0.0.1:"+u.Port()+"/src/main.tsx", nil)
+	if err != nil {
+		return said
+	}
+	req.Host = u.Host
+	res, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		return said + fmt.Sprint(" / 起こす役につながらない ", err)
+	}
+	body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err := res.Body.Close(); err != nil {
+		said += " / 読み終わりでつまずいた"
+	}
+	return said + fmt.Sprint(" / 起こす役が出すコードは新しいか ", bytes.Contains(body, []byte("fixture-edited")))
 }
 
 // framesShow は、1枚目と2枚目の枠の真ん中に、確かめ用アプリの色（緑）が出ているかを見る。
