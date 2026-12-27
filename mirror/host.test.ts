@@ -1,0 +1,102 @@
+import { afterAll, expect, test } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+const here = import.meta.dirname;
+const target = path.join(here, "fixture");
+const cache = fs.mkdtempSync(path.join(os.tmpdir(), "onecoat-mirror-"));
+const list = (dir: string): string[] =>
+  fs
+    .readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => `${path.join(e.parentPath, e.name)} ${fs.statSync(path.join(e.parentPath, e.name)).mtimeMs}`)
+    .sort();
+const before = list(target);
+type Said = { t: string; url: string; port: number; why?: string };
+const host = path.join(here, "host.mjs");
+const env = { ...process.env, VITE_FROM_PARENT: "value-from-parent" };
+const child = Bun.spawn(["node", host, target, cache], { stdin: "pipe", stdout: "pipe", stderr: "inherit", env });
+/** t の付いた最初の行を拾う。相手の設定が先に書き出した行は読み飛ばす */
+const firstSaid = async (out: ReadableStream<Uint8Array>): Promise<Said> => {
+  const lines = (await new Response(out).text()).split("\n");
+  for (const l of lines) if (l.startsWith('{"t":')) return JSON.parse(l) as Said;
+  return { t: "none", url: "", port: 0 };
+};
+const firstLine = async (): Promise<Said> => {
+  const reader = child.stdout.getReader();
+  let text = "";
+  for (;;) {
+    const hit = text.split("\n").find((l) => l.startsWith('{"t":') && text.includes(`${l}\n`));
+    if (hit) {
+      reader.releaseLock();
+      return JSON.parse(hit) as Said;
+    }
+    const { value, done } = await reader.read();
+    if (done) return { t: "none", url: "", port: 0 };
+    text += new TextDecoder().decode(value);
+  }
+};
+const up = await firstLine();
+afterAll(() => {
+  fs.rmSync(cache, { recursive: true, force: true });
+});
+test("相手のVite+を外から起こし、秘密の名前の入った住所で画面を返す", async () => {
+  expect(up.t).toBe("up");
+  expect(up.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/[\w-]{24}\/$/);
+  const page = await fetch(up.url);
+  expect(page.status).toBe(200);
+  expect(await page.text()).toContain('<div id="app">');
+  const code = await fetch(`${up.url}src/main.tsx`);
+  expect(code.status).toBe(200);
+  expect(await code.text()).toContain("fixture");
+});
+test("秘密の名前を知らない相手には、何も返さない", async () => {
+  for (const p of ["", "src/main.tsx", "@vite/client", "wrong-name/"]) {
+    const r = await fetch(`http://127.0.0.1:${up.port}/${p}`);
+    expect(r.status).toBe(403);
+  }
+});
+test("エディターを開く命令は、秘密の名前を知っていても止める", async () => {
+  for (const name of ["__open-in-editor", "__OPEN-IN-EDITOR", "__open-in-%65ditor", "__Inspect/", "__open%2Din%2Deditor"]) {
+    const r = await fetch(`${up.url}${name}?file=src/main.tsx`);
+    expect(r.status).toBe(403);
+  }
+});
+test("相手の .env のファイルと、親から来た VITE_ の値を、画面に渡さない", async () => {
+  // 手元の設定ファイルを持つアプリを、一時の場所に作る（部品はOnecoatの物を借りる）
+  const app = path.join(cache, "app-with-env");
+  fs.cpSync(target, app, { recursive: true });
+  fs.symlinkSync(path.join(here, "..", "node_modules"), path.join(app, "node_modules"));
+  fs.writeFileSync(path.join(app, ".env.local"), "VITE_FIXTURE_VALUE=value-from-env-file\n");
+  const p = Bun.spawn(["node", host, app, path.join(cache, "app-cache")], { stdin: "pipe", stdout: "pipe", stderr: "ignore", env });
+  const reader = p.stdout.getReader();
+  let text = "";
+  while (!text.includes('"t":')) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    text += new TextDecoder().decode(value);
+  }
+  const said = JSON.parse(text.split("\n").find((l) => l.startsWith('{"t":')) ?? "{}") as Said;
+  expect(said.t).toBe("up");
+  const code = await (await fetch(`${said.url}src/main.tsx`)).text();
+  p.stdin.end();
+  expect(code).toContain("import.meta.env");
+  expect(code).not.toContain("value-from-env-file");
+  expect(code).not.toContain("value-from-parent");
+});
+test("控えの場所が相手のリポジトリの中なら、起こさない（まぎらわしい名前や、リンク越しでも）", async () => {
+  const link = path.join(cache, "link-into-target");
+  fs.symlinkSync(target, link);
+  for (const bad of [path.join(target, "cache"), path.join(target, "..cache"), path.join(link, "cache")]) {
+    const p = Bun.spawn(["node", host, target, bad], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+    expect((await firstSaid(p.stdout)).t).toBe("failed");
+    expect(await p.exited).toBe(1);
+  }
+});
+test("相手のリポジトリのファイルを、1つも変えない、足さない", () => {
+  expect(list(target)).toEqual(before);
+});
+test("入力が閉じたら止まる（親が落ちても残らない）", async () => {
+  child.stdin.end();
+  expect(await child.exited).toBe(0);
+});
