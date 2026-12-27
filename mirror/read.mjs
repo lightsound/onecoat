@@ -29,3 +29,34 @@ export function openTags(code, file) {
   walk(read.program);
   return out.sort((a, b) => a.start - b.start);
 }
+
+/**
+ * 画面のコード（.tsx）を読み、要素（始まりのタグから閉じるタグまで）の場所を、出てくる順に返す。読めないコードは null。
+ * 名札と短い命令（13番）が、どこからどこまでが1つの要素かを知るのに使う。
+ * @param {string} code
+ * @param {string} file 拡張子で読み方が決まる
+ * @returns {{ tag: string, start: number, end: number, openEnd: number, closeStart: number | null }[] | null}
+ */
+export function elements(code, file) {
+  const read = parse(code, { path: file });
+  if (read.diagnostics.some((d) => d.severity === "error")) return null;
+  const out = [];
+  const skip = new Set(["loc", "parent", "comments", "tokens"]);
+  const nameOf = (n) => (n.type === "JSXMemberExpression" ? `${nameOf(n.object)}.${n.property.name}` : n.type === "JSXNamespacedName" ? `${n.namespace.name}:${n.name.name}` : n.name);
+  const walk = (n) => {
+    if (Array.isArray(n)) {
+      for (const x of n) if (x && typeof x === "object") walk(x);
+      return;
+    }
+    if (n.type === "JSXElement") {
+      const open = n.openingElement;
+      out.push({ tag: nameOf(open.name), start: n.start, end: n.end, openEnd: open.end, closeStart: n.closingElement ? n.closingElement.start : null });
+    }
+    for (const k in n) {
+      const v = n[k];
+      if (v && typeof v === "object" && !skip.has(k)) walk(v);
+    }
+  };
+  walk(read.program);
+  return out.sort((a, b) => a.start - b.start);
+}
