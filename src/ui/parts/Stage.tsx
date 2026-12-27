@@ -1,6 +1,6 @@
 import { createEffect, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import { makePainter, type Painter } from "@tool/stage/draw";
-import { CELL, placeLive, wheelTo, type Cam, type Cell } from "@tool/stage/plan";
+import { around, assignSlots, CELL, farOf, isStill, placeSlots, predictStop, track, wheelTo, type Cam, type Cell, type Step } from "@tool/stage/plan";
 import { Frame } from "./Frame";
 /** 本物の画面を入れる枠は、真ん中に近い順に、ここまで（2番） */
 const LIVE = 24;
@@ -9,8 +9,8 @@ export function Stage(props: {
   label: string;
   cells: readonly Cell[];
   failed: string;
-  /** 画面の名前から、映す住所。無ければ、四角だけを描く */
-  frameOf?: (id: string) => string | null;
+  /** 枠の番号と画面の名前から、映す住所。無ければ、四角だけを描く。枠は使い回すので、住所の名前は枠の番号で決める */
+  frameOf?: (slot: number, id: string) => string | null;
   onReady?: (name: string) => void;
 }) {
   const [canvas, setCanvas] = createSignal<HTMLCanvasElement | null>(null);
@@ -18,11 +18,37 @@ export function Stage(props: {
   const [painter, setPainter] = createSignal<Painter | null>(null);
   const [failed, setFailed] = createSignal(false);
   const [view, setView] = createSignal({ w: 0, h: 0 });
+  // 枠の番号 → 映す画面。見えなくなった画面の枠は、ほかの画面が要るまで持つ（戻ったとき、読み直さない）
+  const [slots, setSlots] = createSignal<readonly (string | null)[]>([]);
   const live = () =>
-    placeLive(props.cells, cam(), view(), LIVE).flatMap((at) => {
-      const src = props.frameOf?.(at.id);
+    placeSlots(slots(), props.cells, cam()).flatMap((at) => {
+      const src = props.frameOf?.(at.slot, at.id);
       return src ? [{ ...at, src }] : [];
     });
+  // 今の枠の割り当て、カメラの足あと、止まるのを待つ時計。絵には出さない物なので、普通の値で持つ
+  // 時刻は、ホイールの知らせと、コマごとの知らせに付いて来る物を使う（同じ始まりから数えた時刻）
+  const move: { slots: readonly (string | null)[]; trail: Step[]; at: number; waiting: boolean } = { slots: [], trail: [], at: 0, waiting: false };
+  /** カメラが at のときに要る画面へ、枠を2枚まで入れ替える。替えたら true */
+  const settle = (at: Cam, now: Cam, margin: number): boolean => {
+    const next = assignSlots(move.slots, around(props.cells, at, view(), margin), LIVE, 2, farOf(props.cells, now, view()));
+    if (next === move.slots) return false;
+    move.slots = next;
+    setSlots(next);
+    return true;
+  };
+  /** 止まっている間、今の場所に要る画面がそろうまで、1コマに2枚ずつ入れ替える */
+  const settleAll = () => {
+    if (settle(cam(), cam(), 0.15)) requestAnimationFrame(settleAll);
+  };
+  /** 最後に動いてから少したつのを、コマごとに待つ。たったら、今の場所に合わせる */
+  const whenStill = (t: number) => {
+    if (!isStill(move.at, t)) {
+      requestAnimationFrame(whenStill);
+      return;
+    }
+    move.waiting = false;
+    settleAll();
+  };
   const draw = (c: Cam) => {
     painter()?.draw(props.cells, c);
   };
@@ -39,6 +65,11 @@ export function Stage(props: {
   createEffect(
     () => props.cells,
     () => paint(),
+  );
+  // 並べる画面か、窓の大きさが替わったら、枠を割り当て直す
+  createEffect(
+    () => [props.cells, view()] as const,
+    () => settleAll(),
   );
   const [watch, setWatch] = createSignal<ResizeObserver | null>(null);
   onCleanup(() => watch()?.disconnect());
@@ -71,11 +102,20 @@ export function Stage(props: {
     const c = wheelTo(cam(), e);
     setCam(c);
     paint();
+    // 動いている間は、止まる場所を予測して、そこに要る画面を先に用意する。止まったら、今の場所に合わせる
+    move.at = e.timeStamp;
+    move.trail = track(move.trail, e.timeStamp, c);
+    const stop = predictStop(move.trail, c, view());
+    if (stop) settle(stop, c, 0);
+    if (!move.waiting) {
+      move.waiting = true;
+      requestAnimationFrame(whenStill);
+    }
   };
   return (
     <div class="relative h-full w-full overflow-hidden" onWheel={wheel}>
       <canvas ref={setCanvas} aria-label={props.label} class="h-full w-full" />
-      <For each={live()} keyed={(f) => f.id}>
+      <For each={live()} keyed={(f) => f.slot}>
         {(f) => <Frame src={f().src} title={f().id} x={f().left} y={f().top} z={cam().z} w={CELL.w} h={CELL.h} />}
       </For>
       <Show when={failed()}>

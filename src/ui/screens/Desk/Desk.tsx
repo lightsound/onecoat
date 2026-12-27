@@ -7,7 +7,7 @@ export default function Desk(props: {
   canvasName: string;
   cells: readonly { id: string; x: number; y: number }[];
   side: View;
-  frameOf?: (id: string) => string | null;
+  frameOf?: (slot: number, id: string) => string | null;
   onReady?: (name: string) => void;
 }) {
   return (

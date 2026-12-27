@@ -121,6 +121,10 @@ func selftest(w *mygo.Window, loaded <-chan struct{}) {
 			fmt.Println("通しでだめ:", why)
 			os.Exit(1)
 		}
+		if why := framesReused(w, n); why != "" {
+			fmt.Println("通しでだめ:", why)
+			os.Exit(1)
+		}
 		fmt.Println("枠:", n, "枚")
 	}
 	// 人に見せる絵を、少し拡大して撮り直す（SHOT_WHEEL は、つまむ動きの量。-120 で約1.8倍）。確かめには使わない
@@ -222,6 +226,29 @@ await new Promise(r=>setTimeout(r,%d));removeEventListener("message",on);return 
 		return 0
 	}
 	return heard
+}
+
+// framesReused は、キャンバスを遠くへ動かして戻しても、映していた枠が作り直されず、読み直しもしないことを見る（枠の使い回し。2番）。
+func framesReused(w *mygo.Window, n float64) string {
+	said, err := mygo.EvalAs[string](w.Page(), `
+const el=document.querySelector("canvas").parentElement;const had=[...document.querySelectorAll("iframe")];const src=had.map(f=>f.src);let loads=0;
+for(const f of had)f.addEventListener("load",()=>{loads++});
+const pan=async(dx)=>{for(let i=0;i<10;i++){el.dispatchEvent(new WheelEvent("wheel",{deltaX:dx/10,deltaY:0,clientX:40,clientY:40,bubbles:true,cancelable:true}));await new Promise(r=>requestAnimationFrame(r))}await new Promise(r=>setTimeout(r,700))};
+await pan(900);const away=document.querySelectorAll("iframe").length;await pan(-900);
+const now=[...document.querySelectorAll("iframe")];
+return JSON.stringify({had:had.length,away,now:now.length,same:had.filter((f,i)=>now.includes(f)&&f.src===src[i]).length,loads})`)
+	if err != nil {
+		return "動かして戻す確かめができない: " + err.Error()
+	}
+	var got struct{ Had, Away, Now, Same, Loads float64 }
+	if err := json.Unmarshal([]byte(said), &got); err != nil {
+		return "動かして戻したあとの様子を読めない: " + said
+	}
+	if got.Had != n || got.Same != got.Had || got.Loads != 0 || got.Now > 24 {
+		return "動かして戻したら、枠が作り直された、または読み直された: " + said
+	}
+	fmt.Printf("使い回し: 動かして戻しても、%v枚の枠はそのまま（読み直し0回。動かした先では%v枚、戻したあとは%v枚）\n", got.Had, got.Away, got.Now)
+	return ""
 }
 
 // framesStayIn は、枠の中のアプリがわざと外へ出ようとしても（窓ごと別のページへ行く、新しい窓を開く、外向きのリンクを押す）、
