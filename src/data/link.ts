@@ -4,6 +4,9 @@ import { Copy } from "./copy";
 import { Core } from "./mygo";
 import { stream } from "./stream";
 const seen = new Set<(all: Run[]) => void>();
+/** ツールが書いたファイルの、今の指紋 */
+export type Fresh = { file: string; print: string };
+const codeSeen = new Set<(fresh: Fresh) => void>();
 let page = 0;
 const copy = new Copy(
   (m) => {
@@ -15,7 +18,9 @@ const copy = new Copy(
 );
 function hear(line: string) {
   if (page) {
-    copy.hear(JSON.parse(line) as Down);
+    const m = JSON.parse(line) as Down;
+    if (m.t === "code") for (const tell of codeSeen) tell({ file: m.file, print: m.print });
+    else copy.hear(m);
     return;
   }
   page = Number(line);
@@ -31,6 +36,15 @@ export const readRuns = () =>
       return () => seen.delete(tell);
     },
     (r) => r,
+  );
+/** ツールがファイルを書くたびに、そのファイルの今の指紋が届く */
+export const readCode = () =>
+  stream<Fresh, Fresh>(
+    (tell) => {
+      codeSeen.add(tell);
+      return () => codeSeen.delete(tell);
+    },
+    (f) => f,
   );
 export const writeAsk = (text: string, at?: { file: string; line: number }) => {
   copy.ask(text, at);

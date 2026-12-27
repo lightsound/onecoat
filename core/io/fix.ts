@@ -1,5 +1,6 @@
 // 1件の直しを、名札と短い命令（13番）でコードに当てる。書くのは門（edits）だけ。
 import { Effect } from "effect";
+import { createHash } from "node:crypto";
 import { elements } from "../../mirror/read.mjs";
 import { apply, parse } from "../rules/commands";
 import { label } from "../rules/tags";
@@ -80,3 +81,5 @@ export const attempt = <E, R>(
     }
     return { is: "failed", why: problem ?? "直せなかった" };
   });
+/** 中身の指紋。枠が名乗る物（mirror/evidence.mjs の print）と同じ作り方 */
+export const printOf = (code: string): string => createHash("sha1").update(code).digest("hex").slice(0, 16);

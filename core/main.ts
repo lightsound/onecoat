@@ -57,11 +57,21 @@ const main = Effect.gen(function* () {
     for (const [page, have] of pages) push(page, have);
     return true;
   };
+  // 頼みごとに、ツールが書いたファイル（起こし直すと忘れる。知らせのためだけに使う）
+  const wrote = new Map<string, string>();
+  /** ツールが書いたファイルの今の指紋を、全部の画面に知らせる。古いコードのままの枠は、自分で開き直す */
+  const tellCode = (id: string) => {
+    const file = wrote.get(id);
+    const code = file === undefined ? null : (fix?.files.read(file) ?? null);
+    if (file === undefined || code === null) return;
+    for (const page of pages.keys()) send({ t: "page", page, body: toPage({ t: "code", file, print: Fix.printOf(code) }) });
+  };
   /** コードからこの直しを取り除き、「戻した」と記録する。人が同じ所を書き直していて取り除けなければ、何も変えずに「残した」と記録する */
   const takeOut = (id: string) => {
     // 直させた2回目の直しがあれば、そちらも見る（どちらか片方だけが、コードに入っている）
     const states = Fix.editIds(id).map((e) => fix?.edits.cancel(e) ?? null);
     happen({ is: states.includes("kept") ? "kept" : "undone", id });
+    tellCode(id);
   };
   // 前に落ちたときの途中の仕事は、戻したことにする。コードに入っていた直しも取り除く（「直した」と言う前だったので）
   for (const { run } of runs.values())
@@ -86,6 +96,8 @@ const main = Effect.gen(function* () {
           // 書いたあとの確かめ（型、書き方、本物のブラウザ）は、まだつないでいない。今あるのは、書く前の「コードとして読めるか」だけ
           check: () => Effect.succeed(null),
           written: (a) => {
+            wrote.set(id, at.file);
+            tellCode(id);
             happen({ is: "answered", id, said: a.said, screens: a.screens });
           },
         },

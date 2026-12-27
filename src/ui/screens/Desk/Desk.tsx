@@ -9,6 +9,8 @@ export default function Desk(props: {
   side: View;
   frameOf?: (slot: number, id: string) => string | null;
   onReady?: (name: string) => void;
+  /** ツールが書いたファイルの、今の指紋。届くたびに、全部の枠へ伝える */
+  fresh?: { file: string; print: string } | null;
   onPoint?: (hit: { id: string; frame: Window; x: number; y: number } | null) => void;
 }) {
   return (
@@ -19,6 +21,7 @@ export default function Desk(props: {
         frameOf={props.frameOf}
         failed={text[props.lang].cannotDraw}
         onReady={props.onReady}
+        fresh={props.fresh}
         onPoint={props.onPoint}
       />
       <Panel>{props.side}</Panel>

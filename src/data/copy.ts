@@ -36,6 +36,7 @@ export class Copy {
         if (m.runs.length > 0) this.changed(this.all());
         return;
       case "live":
+      case "code":
         return;
     }
   }

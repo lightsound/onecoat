@@ -12,6 +12,8 @@ export function Stage(props: {
   /** 枠の番号と画面の名前から、映す住所。無ければ、四角だけを描く。枠は使い回すので、住所の名前は枠の番号で決める */
   frameOf?: (slot: number, id: string) => string | null;
   onReady?: (name: string) => void;
+  /** ツールが書いたファイルの、今の指紋。届くたびに全部の枠へ伝え、古いコードのままの枠は自分で開き直す（15番） */
+  fresh?: { file: string; print: string } | null;
   /** 枠の上を押した。frame は、その枠の中の窓。x と y は、枠の中の場所。枠の無い所を押したら null */
   onPoint?: (hit: { id: string; frame: Window; x: number; y: number } | null) => void;
 }) {
@@ -65,6 +67,12 @@ export function Stage(props: {
       requestAnimationFrame(() => draw(cam()));
     });
   };
+  createEffect(
+    () => props.fresh,
+    (fresh) => {
+      if (fresh) for (const el of frames.values()) el.contentWindow?.postMessage({ t: "code", file: fresh.file, print: fresh.print }, "*");
+    },
+  );
   // 並べる画面が替わったら、描き直す（映すアプリが起きると、枚数が変わる）
   createEffect(
     () => props.cells,
