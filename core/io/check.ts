@@ -8,7 +8,11 @@ import type { Problem } from "./fix";
 export function problemsOf(output: string): string[] {
   const found: string[] = [];
   // 色の印を取る。場所の行は、環境で「,-[」にも「╭─[」にもなる（GitHubが貸すMacでは、色つきで後者だった）
-  const lines = output.replace(/\u001B\[[0-9;]*m/g, "").split("\n");
+  const plain = output
+    .split(String.fromCodePoint(27))
+    .map((part, i) => (i === 0 ? part : part.replace(/^\[[0-9;]*m/, "")))
+    .join("");
+  const lines = plain.split("\n");
   for (let i = 0; i < lines.length; i++) {
     const head = /^\s*[x×!⚠]\s+(.+)$/.exec(lines[i] ?? "");
     if (!head?.[1]) continue;
