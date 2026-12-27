@@ -27,6 +27,9 @@ const J = (s: string) => {
     return null;
   }
 };
+// 名前が決まらない読み込みのうち、中身を見て認めた物（ファイルと、読み込む式の文字そのまま）。式が1文字でも変われば、また聞く。
+// mirror/host.mjs: 映す相手のリポジトリに入っている Vite+ を、その場所から読む（3番。Onecoatの部品ではなく、相手の物を使うため）
+const known = new Map([["mirror/host.mjs", "pathToFileURL(found.entry).href"]]);
 const files = git("-c", "core.quotepath=off", "ls-files", "-co", "--exclude-standard")
     .trim()
     .split("\n")
@@ -138,7 +141,7 @@ for (const f of files.filter((f) => !f.startsWith("samples/"))) {
     }
   } else if (/\.(mdx|vue|svelte|astro)$/.test(f) && changed.has(f)) ask.add(`${f}: この検査では読めない種類のコード`);
   else if (/\.(wasm|node|dylib|so|dll|exe|tgz)$/.test(f) && changed.has(f)) stop.add(`${f}: 中身を読めない実行ファイル`);
-  else if (/\.([mc]?[jt]sx?)$/.test(f) && !/fixtures?\//.test(f)) {
+  else if (/\.([mc]?[jt]sx?)$/.test(f)) {
     const s = read(f);
     let t: any;
     try {
@@ -160,6 +163,7 @@ for (const f of files.filter((f) => !f.startsWith("samples/"))) {
       },
       ImportExpression(n: any) {
         const v = str(n.source);
+        if (v === null && known.get(f) === s.slice(n.source.start, n.source.end)) return;
         if (v === null) ask.add(`${f}: 名前が決まらない読み込み`);
         else if (v.includes("\0") ? !/^\.\.?\//.test(v) : true) v.includes("\0") ? ask.add(`${f}: 名前が決まらない読み込み`) : spec(f, v);
       },
