@@ -2,6 +2,7 @@
 // 確かめ用アプリ（mirror/fixture）の写しを使う。元は触らない。
 import { type ChildProcess, spawn } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,11 +42,29 @@ function start(): Promise<Live> {
   });
 }
 
+/** 起こす役が今出している main.tsx に、その言葉が入っているか */
+function serves(live: Live, word: string): Promise<boolean> {
+  return new Promise((done) => {
+    const q = http.get({ host: "127.0.0.1", port: live.port, path: "/src/main.tsx", headers: { host: `f0-${live.secret}.localhost:${live.port}` } }, (r) => {
+      let text = "";
+      r.setEncoding("utf8");
+      r.on("data", (d: string) => (text += d));
+      r.on("end", () => done(text.includes(`"${word}"`)));
+    });
+    q.on("error", () => done(false));
+  });
+}
+
 /** 映すアプリを起こす（もう起きていれば、同じ物を使う）。直してあったファイルは、元に戻す */
 export async function mirrorUp(): Promise<MirrorUp> {
   state.live ??= start();
   const live = await state.live;
-  if (fs.readFileSync(live.file, "utf8") !== live.first) fs.writeFileSync(live.file, live.first);
+  if (fs.readFileSync(live.file, "utf8") !== live.first) {
+    fs.writeFileSync(live.file, live.first);
+    // 起こす役が元のコードを出すようになるまで待つ。待たずに次の画面を開くと、古いコードを受け取った枠が、
+    // 「変わった」の知らせを聞き逃して古いままになることがある（GitHubが貸すMacで、3枚のうち2枚がそうなった）
+    for (let i = 0; i < 100 && !(await serves(live, "fixture-alive")); i++) await new Promise((r) => setTimeout(r, 100));
+  }
   return { port: live.port, secret: live.secret };
 }
 
