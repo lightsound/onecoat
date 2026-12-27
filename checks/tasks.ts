@@ -7,7 +7,7 @@ const steps = {
   "types:page": "tsc -p src",
   "types:stage": "tsc -p stage",
   "types:core": "effect-tsgo tsc -p core",
-  "test:core": "bun test ./core ./stage ./src/ui/lib ./src/app ./src/data ./contract ./mirror",
+  "test:core": "bun test ./core ./stage ./src/ui/lib ./src/app ./src/data ./contract ./mirror ./checks",
   "test:page": "vp test run",
   "go:lint": "golangci-lint run --allow-parallel-runners ./shell/...",
   "go:test": "go test -race -timeout 30s ./shell/...",
