@@ -11,7 +11,10 @@ import (
 )
 
 // Core は、画面が呼べる命令。運ぶのは carry、ここは窓の側だけ。
-type Core struct{ carry *carry.Core }
+type Core struct {
+	carry  *carry.Core
+	mirror *mirrorHost
+}
 
 // Open は画面をつなぐ。最初の1通は、その画面の番号。
 func (c *Core) Open(ctx context.Context, lines *mygo.Channel[string]) error {
@@ -20,6 +23,9 @@ func (c *Core) Open(ctx context.Context, lines *mygo.Channel[string]) error {
 
 // Up は画面の言葉を本体へ運ぶ。
 func (c *Core) Up(page int, body string) error { return c.carry.Up(page, body) }
+
+// Mirror は、映すアプリの住所の材料を返す。起きるまで待つ。
+func (c *Core) Mirror(ctx context.Context) (Mirror, error) { return c.mirror.wait(ctx.Done()) }
 
 // Browse は、いつものブラウザでページを開く。
 func (c *Core) Browse(url string) error {

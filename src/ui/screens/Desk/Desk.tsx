@@ -7,11 +7,12 @@ export default function Desk(props: {
   canvasName: string;
   cells: readonly { id: string; x: number; y: number }[];
   side: View;
+  frameOf?: (id: string) => string | null;
   onReady?: (name: string) => void;
 }) {
   return (
     <div class="grid h-screen grid-cols-[1fr_22rem]">
-      <Stage label={props.canvasName} cells={props.cells} failed={text[props.lang].cannotDraw} onReady={props.onReady} />
+      <Stage label={props.canvasName} cells={props.cells} frameOf={props.frameOf} failed={text[props.lang].cannotDraw} onReady={props.onReady} />
       <Panel>{props.side}</Panel>
     </div>
   );

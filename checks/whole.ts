@@ -16,4 +16,11 @@ go(["vp", "build", "--logLevel", "error"]);
 go(["bun", "build", "core/main.ts", "--target=bun", "--outfile=build/core.js"]);
 go(["go", "build", "-o", "build/shell", "./shell"]);
 const window = process.platform === "linux" ? ["xvfb-run", "-a", "dbus-run-session"] : [];
-go([...window, root + "build/shell"], { DIST: root + "dist", CORE: root + "build/core.js", STORE: join(tmp, "store.db"), SELFTEST: "1" });
+go([...window, root + "build/shell"], {
+  DIST: root + "dist",
+  CORE: root + "build/core.js",
+  STORE: join(tmp, "store.db"),
+  SELFTEST: "1",
+  MIRROR: root + "mirror/fixture",
+  MIRROR_HOST: root + "mirror/host.mjs",
+});

@@ -13,6 +13,11 @@ export function pickLive(cells: readonly Cell[], cam: Cam, view: { w: number; h:
     .slice(0, limit)
     .map((c) => c.id);
 }
+/** 本物で見せる画面の、窓の中での左上の位置。順番は cells のまま（枠を作り直さないため） */
+export function placeLive(cells: readonly Cell[], cam: Cam, view: { w: number; h: number }, limit: number): { id: string; left: number; top: number }[] {
+  const ids = new Set(pickLive(cells, cam, view, limit));
+  return cells.filter((c) => ids.has(c.id)).map((c) => ({ id: c.id, left: c.x * cam.z + cam.x, top: c.y * cam.z + cam.y }));
+}
 /** 指した点を動かさずに拡大する */
 export function zoomAt(cam: Cam, px: number, py: number, by: number): Cam {
   const z = Math.min(4, Math.max(0.02, cam.z * by));

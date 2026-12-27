@@ -2,12 +2,26 @@
 
 import { bind, type Channel } from "mygo-runtime";
 
+// ---- Types ----
+
+/**
+ * Mirror は、映すアプリの住所の材料。枠の住所は http://枠の名前-Secret.localhost:Port/ 。
+ * 映すアプリが無いとき、起こせなかったときは Port が 0 で、Why に理由が入る。
+ */
+export interface Mirror {
+  port: number;
+  secret: string;
+  why: string;
+}
+
 // ---- Services ----
 
 /** Core は、画面が呼べる命令。運ぶのは carry、ここは窓の側だけ。 */
 export const Core = {
   /** Browse は、いつものブラウザでページを開く。 */
   browse: bind<[string], void>("Core.Browse", (url: string) => [url]),
+  /** Mirror は、映すアプリの住所の材料を返す。起きるまで待つ。 */
+  mirror: bind<[], Mirror>("Core.Mirror", () => []),
   /** Note は確認用に、画面の知らせを出す。 */
   note: bind<[string], void>("Core.Note", (what: string) => [what]),
   /** Open は画面をつなぐ。最初の1通は、その画面の番号。 */
