@@ -25,7 +25,7 @@ bun install --frozen-lockfile                              # 部品を入れる�
 node_modules/.bin/playwright install chromium              # 確かめ用のブラウザ（GitHubが貸すMacでの確かめと同じ入れ方）
 export PATH="$PWD/node_modules/.bin:$PATH"
 vp run --no-cache --no-bail check                          # 全部の確かめ（14個）。本物の窓の確かめも入っている
-(cd shell && go build -o ../build/shell .) && build/shell --try   # Macだけの小さな試し（サイト分離、窓の絵、枠の中の通信）
+(cd shell && go build -tags selftest -o ../build/shell .) && build/shell --try   # Macだけの小さな試し（サイト分離、窓の絵、枠の中の通信）
 ```
 - 「全部の確かめ」の中で出る行を、そのまま記録に写す: 「サイト分離」「直して保存してから…」「指紋」「守り」「使い回し」「状態」「止める」「枠」。
 - 1つでも落ちたら、そこで止めて、出た文をそのまま持ち主に見せる。直してから先へは進まない（まず何が起きたかを伝える）。

@@ -36,7 +36,8 @@ const go = (cmd: string[], env: Record<string, string> = {}) => {
 };
 go(["vp", "build", "--logLevel", "error"]);
 go(["bun", "build", "core/main.ts", "--target=bun", "--outfile=build/core.js"]);
-go(["go", "build", "-o", "build/shell", "./shell"]);
+// 確かめ用のコード（shell/selftest.go）は、印を付けたときだけ組み込まれる。配るアプリには入らない
+go(["go", "build", "-tags", "selftest", "-o", "build/shell", "./shell"]);
 const window = process.platform === "linux" ? ["xvfb-run", "-a", "dbus-run-session"] : [];
 go([...window, root + "build/shell"], {
   DIST: root + "dist",

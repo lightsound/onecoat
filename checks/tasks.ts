@@ -9,8 +9,9 @@ const steps = {
   "types:core": "effect-tsgo tsc -p core",
   "test:core": "bun test ./core ./stage ./src/ui/lib ./src/app ./src/data ./contract ./mirror ./checks",
   "test:page": "vp test run",
-  "go:lint": "golangci-lint run --allow-parallel-runners ./shell/...",
-  "go:test": "go test -race -timeout 30s ./shell/...",
+  // 確かめ用のコード（印 selftest）も一緒に見る。印なしの形（配るアプリ）が組み立てられることは、contract/shell.test.ts の go run が見る
+  "go:lint": "golangci-lint run --allow-parallel-runners --build-tags selftest ./shell/...",
+  "go:test": "go test -race -timeout 30s -tags selftest ./shell/...",
   whole: "bun checks/whole.ts",
 };
 // 部品の検査は、gitの今の状態とmainを見比べる。ファイルだけでは決まらないので、控えを使わず毎回動かす
