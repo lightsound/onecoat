@@ -105,7 +105,7 @@ test("相手の .env のファイルと、親から来た VITE_ の値を、画�
   expect(code).toContain("import.meta.env");
   expect(code).not.toContain("value-from-env-file");
   expect(code).not.toContain("value-from-parent");
-});
+}, 60_000);
 test("控えの場所が相手のリポジトリの中なら、起こさない（まぎらわしい名前や、リンク越しでも）", async () => {
   const link = path.join(cache, "link-into-target");
   fs.symlinkSync(target, link);

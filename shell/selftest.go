@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -75,8 +78,23 @@ func selftest(w *mygo.Window, loaded <-chan struct{}) {
 			fmt.Println("通しでだめ: 枠の数が違う", n, err)
 			os.Exit(1)
 		}
-		if why := framesShow(shot, wide); why != "" {
+		// 相手のVite+は、最初の1回だけ部品をまとめ直すので、出るまで少しかかる。20秒まで、撮り直して待つ
+		why := framesShow(shot, wide)
+		for range 40 {
+			if why == "" {
+				break
+			}
+			time.Sleep(500 * time.Millisecond)
+			again, err := w.CapturePage()
+			if err != nil {
+				fmt.Println("絵を撮れない:", err)
+				os.Exit(1)
+			}
+			why = framesShow(again, wide)
+		}
+		if why != "" {
 			fmt.Println("通しでだめ:", why)
+			fmt.Println(frameClues(w))
 			os.Exit(1)
 		}
 		fmt.Println("枠:", n, "枚")
@@ -122,6 +140,36 @@ func canvasShows(shot []byte, wide float64) string {
 func isGreen(img image.Image, x, y float64) bool {
 	r, g, b, _ := img.At(img.Bounds().Min.X+int(x), img.Bounds().Min.Y+int(y)).RGBA()
 	return g>>8 > 150 && r>>8 < 90 && b>>8 < 120
+}
+
+// frameClues は、枠が出ないときの手がかり（1枚目の住所と、そこへ外枠から取りに行った結果）。
+func frameClues(w *mygo.Window) string {
+	src, err := mygo.EvalAs[string](w.Page(), "return document.querySelector('iframe')?.src ?? ''")
+	if err != nil || src == "" {
+		return fmt.Sprint("手がかり: 枠の住所が読めない ", err)
+	}
+	u, err := url.Parse(src)
+	if err != nil {
+		return fmt.Sprint("手がかり: 住所の形が違う ", err)
+	}
+	said := "手がかり: 住所の形 " + strings.Replace(u.Host, strings.SplitN(u.Hostname(), "-", 2)[len(strings.SplitN(u.Hostname(), "-", 2))-1], "秘密.localhost", 1)
+	ips, err := net.LookupHost(u.Hostname())
+	said += fmt.Sprint(" / 名前を引いた結果 ", ips, " ", err)
+	for _, ip := range []string{"127.0.0.1", "[::1]"} {
+		req, err := http.NewRequest(http.MethodGet, "http://"+ip+":"+u.Port()+"/", nil)
+		if err != nil {
+			continue
+		}
+		req.Host = u.Host
+		res, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+		if err != nil {
+			said += fmt.Sprint(" / ", ip, " つながらない ", err)
+			continue
+		}
+		_ = res.Body.Close()
+		said += fmt.Sprint(" / ", ip, " ", res.StatusCode)
+	}
+	return said
 }
 
 // framesShow は、1枚目と2枚目の枠の真ん中に、確かめ用アプリの色（緑）が出ているかを見る。
