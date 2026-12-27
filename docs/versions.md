@@ -26,6 +26,16 @@
 | mygo-cli、mygo-runtime、Goの github.com/egoist/mygo | 1.0.0-beta.15 | 外枠 | 2 |
 | @webgpu/types | 0.1.74 | WebGPUの型だけ | 2 |
 
+**入れた版（2026-12-27、`package.json` と `go.mod` が正本）。** 上の表と違うのは4つだけで、ほかは上の表の版がその日の最新だった。
+| 部品 | 試作の版 | 入れた版 |
+|---|---|---|
+| mygo-cli、mygo-runtime、Goの github.com/egoist/mygo | 1.0.0-beta.15（中を直した物） | 1.0.0-beta.17（中を直していない物） |
+| @effect/tsgo | 0.79.0 | 0.80.0 |
+| playwright | 1.63.0 | 1.66.1 |
+| yuku | 0.30.2 | 0.31.0 |
+
+この組み合わせで、Linuxで全部の確かめ（12個）が通った。Macでは未確認。
+
 「設計メモに名前がなく、骨組みに入っている物」は、@effect/platform-bun、@solidjs/compiler、@solidjs/vite-plugin、@tailwindcss/vite、@types/bun、@vitest/browser-playwright、playwright、@webgpu/types、@effect/tsgo。どれも決めた物を動かすための付き物だが、許可をもらうときに分けて見せる。
 
 ## Macに入れる道具（入れる前に人に聞く）
