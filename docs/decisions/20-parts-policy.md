@@ -38,7 +38,7 @@ AIが勝手に技術を増やすのを防げる。勝手に足す46通りのう�
 - 許可の印は「部品の変更だけのPRを、人がmainに入れたこと」。`parts.json` は理由と逃げ道のメモ。
 - 検査は `reference/parts-guard/`。`guard.ts` は `bunfig.toml` の `install.security.scanner` に置く。
 - 前提になる「AIがmainに直接入れられない設定」の選び方は `docs/undecided.md` の Q1。
-- 危なさが一番高いのはMyGo（ベータ版＋改造）。触るのは `shell/` だけにする。
+- 危なさが一番高いのはMyGo（ベータ版）。触るのは `shell/` だけにする。2026-12-27から、MyGoの中は直さない（`changes.md`）。上の「MyGoの改造」は、今は「MyGoの表に出ていない入口を使う所（`shell/` の中の1か所）」と読む。
 
 ## 使わない物
 更新のたびにPRを出すロボット（Renovateなど）、`^` つきの版、`--trust` をつけて入れること。
