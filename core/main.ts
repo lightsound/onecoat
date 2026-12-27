@@ -7,7 +7,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { answer } from "./io/ai";
-import { diskFiles } from "./io/disk";
+import { diskFiles, tmpPlace } from "./io/disk";
 import { Edits } from "./io/edits";
 import * as Fix from "./io/fix";
 import { mergeLines } from "./io/merge";
@@ -25,9 +25,9 @@ const storeFile = process.argv[2] ?? ":memory:";
 const mirror = process.env["MIRROR"];
 function openEdits() {
   if (!mirror) return null;
-  // 一時ファイルの置き場は、まだ仮（Q29）。相手のリポジトリの外で、同じディスクの上
-  const tmp = process.env["ONECOAT_TMP"] ?? (storeFile === ":memory:" ? mkdtempSync(join(tmpdir(), "onecoat-tmp-")) : join(dirname(storeFile), "onecoat-tmp"));
-  const files = diskFiles(mirror, tmp);
+  // 一時ファイルは、Onecoatの自分の置き場（記録のファイルの隣）。相手のリポジトリが別のディスクのときだけ、その隣の隠しフォルダー（Q29の答え）
+  const own = process.env["ONECOAT_TMP"] ?? (storeFile === ":memory:" ? mkdtempSync(join(tmpdir(), "onecoat-tmp-")) : join(dirname(storeFile), "tmp"));
+  const files = diskFiles(mirror, tmpPlace(own, mirror));
   return { files, edits: new Edits(new Database(storeFile), files, mergeLines) };
 }
 const main = Effect.gen(function* () {
@@ -57,14 +57,16 @@ const main = Effect.gen(function* () {
     for (const [page, have] of pages) push(page, have);
     return true;
   };
-  /** コードから、この直しを取り除く。取り除けた（または、もともと入っていない）なら true */
+  /** コードからこの直しを取り除き、「戻した」と記録する。人が同じ所を書き直していて取り除けなければ、何も変えずに「残した」と記録する */
   const takeOut = (id: string) => {
-    const state = fix?.edits.cancel(id) ?? null;
-    if (state === "kept") console.error("戻せない。人が同じ所を書き直していた", id);
-    return state !== "kept";
+    happen({ is: fix?.edits.cancel(id) === "kept" ? "kept" : "undone", id });
   };
   // 前に落ちたときの途中の仕事は、戻したことにする。コードに入っていた直しも取り除く（「直した」と言う前だったので）
-  for (const { run } of runs.values()) if ((run.state === "thinking" || run.state === "checking") && takeOut(run.id)) happen({ is: "undone", id: run.id });
+  for (const { run } of runs.values())
+    if (run.state === "thinking" || run.state === "checking") {
+      fix?.edits.cancel(run.id);
+      happen({ is: "undone", id: run.id });
+    }
   type At = { readonly file: string; readonly line: number };
   const work = (id: string, text: string, at: At | undefined) =>
     Effect.gen(function* () {
@@ -94,7 +96,7 @@ const main = Effect.gen(function* () {
         return;
       case "undo":
         // 先にコードから取り除く。取り除けなければ、「戻した」とは言わない
-        if (takeOut(m.id)) happen({ is: "undone", id: m.id });
+        takeOut(m.id);
         return;
     }
   };
@@ -106,7 +108,7 @@ const main = Effect.gen(function* () {
       case "stop":
         // 動いている仕事そのものを止めてから、戻したことにする（止めたあとに、遅れて「直しました」にならないように）
         start(`stop ${m.run}`, FiberMap.remove(jobs, m.run));
-        if (takeOut(m.run)) happen({ is: "undone", id: m.run });
+        takeOut(m.run);
         return send({ t: "stopped", run: m.run, reason: "asked" });
       case "page":
         return onPage(m.page, fromPage(m.body));

@@ -147,6 +147,12 @@ func selftest(w *mygo.Window, loaded <-chan struct{}, stop *mygo.Window) {
 			os.Exit(1)
 		}
 	}
+	if file := os.Getenv("SELFTEST_EDIT"); file != "" {
+		if why := pointAskUndo(w, filepath.Join(filepath.Dir(file), "Part.tsx")); why != "" {
+			fmt.Println("通しでだめ:", why)
+			os.Exit(1)
+		}
+	}
 	if why := stopWhenFrozen(w, stop); why != "" {
 		fmt.Println("通しでだめ:", why)
 		os.Exit(1)
@@ -501,4 +507,89 @@ func stateKept(w *mygo.Window, file string, n float64) string {
 		}
 	}
 	return fmt.Sprint("状態: 部品を直して保存しても、枠が変わらない ", after)
+}
+
+// pointScan は、キャンバスを拡大し、1枚目の枠の上を少しずつ場所を変えて押す。横の画面に「指している所」として want のファイルが出たら、その文を返す。
+const pointScan = `
+const board=document.querySelector("canvas");const el=board.parentElement;
+el.dispatchEvent(new WheelEvent("wheel",{ctrlKey:true,deltaY:-120,clientX:40,clientY:40,bubbles:true,cancelable:true}));
+await new Promise(r=>setTimeout(r,1500));
+const b=board.getBoundingClientRect();
+const f=[...document.querySelectorAll("iframe")].map(f=>f.getBoundingClientRect()).filter(r=>r.left>=b.left&&r.top>=b.top&&r.left<b.right-60&&r.top<b.bottom-60).sort((p,q)=>p.left+p.top-q.left-q.top);
+const r=f[0];if(!r)return "窓の中に枠がない";
+const heard=[];const on=(e)=>{if(e.data&&e.data.t==="pointed")heard.push(String(e.data.at))};addEventListener("message",on);
+const said=()=>[...document.querySelectorAll('[role="status"]')].map(p=>p.textContent).find(t=>t.includes(%q))??"";
+for(let y=r.top+6;y<Math.min(r.bottom,b.bottom);y+=10)for(let x=r.left+6;x<Math.min(r.right,b.right);x+=14){
+board.dispatchEvent(new MouseEvent("click",{clientX:x,clientY:y,bubbles:true}));
+for(let i=0;i<12;i++){if(said())return said();await new Promise(r=>setTimeout(r,25))}}
+removeEventListener("message",on);
+return "押しても、指せなかった（枠 "+Math.round(r.left)+","+Math.round(r.top)+" "+Math.round(r.width)+"x"+Math.round(r.height)+"、枠の答え "+heard.length+"個: "+[...new Set(heard)].slice(0,6).join(" ")+"）";`
+
+// pointAsk は、指したまま、頼みを書いて送る。
+const pointAsk = `
+const area=document.querySelector("textarea"); if(!area) return "欄がない";
+Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(area,%q);area.dispatchEvent(new InputEvent("input",{bubbles:true}));
+await new Promise(r=>setTimeout(r,50)); document.querySelector("form button").click(); return "ok";`
+
+// pointUndo は、その頼みの「戻す」を押す。
+const pointUndo = `
+const card=[...document.querySelectorAll("article")].find(a=>a.innerText.includes(%q));
+const b=card&&[...card.querySelectorAll("button")].at(-1); if(!b) return "戻すボタンがない: "+(card?card.innerText:"頼みが見えない"); b.click(); return "ok";`
+
+// pointAskUndo は、段階3の通し。映した画面の1か所を押して指し、頼み、ファイルが変わって枠に映るのを見て、戻すとファイルが元に戻るのを見る（AIは、にせ）。
+func pointAskUndo(w *mygo.Window, file string) string {
+	const ask = "「more」を「もっと」に"
+	before, err := os.ReadFile(file)
+	if err != nil || !bytes.Contains(before, []byte(">more<")) {
+		return fmt.Sprint("指す: 直す部品を読めない ", err)
+	}
+	name := "src/" + filepath.Base(file)
+	pointed, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(pointScan, name))
+	if err != nil || !strings.Contains(pointed, name) {
+		return fmt.Sprint("指す: ", pointed, err)
+	}
+	// SHOT_POINT があれば、指した所の絵を残す（人に見せる絵。確かめには使わない）
+	if to := os.Getenv("SHOT_POINT"); to != "" {
+		if shot, err := w.CapturePage(); err == nil {
+			_ = os.WriteFile(to, shot, 0o600)
+		}
+	}
+	start := time.Now()
+	if v, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(pointAsk, ask)); err != nil || v != "ok" {
+		return fmt.Sprint("指す: 頼めない ", v, err)
+	}
+	fileHas := func(word string, want bool) ([]byte, bool) {
+		for t := time.Now(); time.Since(t) < 10*time.Second; time.Sleep(20 * time.Millisecond) {
+			if code, err := os.ReadFile(file); err == nil && bytes.Contains(code, []byte(word)) == want {
+				return code, true
+			}
+		}
+		return nil, false
+	}
+	after, ok := fileHas(">もっと<", true)
+	if !ok {
+		return "指す: 頼んでも、ファイルが変わらない"
+	}
+	wrote := time.Since(start)
+	shown := 0.0
+	for t := time.Now(); time.Since(t) < 15*time.Second && shown < 1; {
+		shown = frameShown(w, name, filePrint(after), 300*time.Millisecond)
+	}
+	if shown < 1 {
+		return "指す: ファイルは変わったが、新しいコードの指紋を名乗る枠が無い"
+	}
+	if to := os.Getenv("SHOT_POINT_DONE"); to != "" {
+		if shot, err := w.CapturePage(); err == nil {
+			_ = os.WriteFile(to, shot, 0o600)
+		}
+	}
+	if v, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(pointUndo, ask)); err != nil || v != "ok" {
+		return fmt.Sprint("指す: 戻せない ", v, err)
+	}
+	back, ok := fileHas(">もっと<", false)
+	if !ok || !bytes.Equal(back, before) {
+		return "指す: 戻しても、ファイルが元に戻らない"
+	}
+	fmt.Printf("指す: 押して指し（%s）、頼んでから %v ミリ秒でファイルが変わり、%v枚の枠に映った。戻すと、ファイルは元どおり\n", strings.TrimSpace(pointed), wrote.Milliseconds(), shown)
+	return ""
 }

@@ -9,10 +9,18 @@ export default function Desk(props: {
   side: View;
   frameOf?: (slot: number, id: string) => string | null;
   onReady?: (name: string) => void;
+  onPoint?: (hit: { id: string; frame: Window; x: number; y: number } | null) => void;
 }) {
   return (
     <div class="grid h-screen grid-cols-[1fr_22rem]">
-      <Stage label={props.canvasName} cells={props.cells} frameOf={props.frameOf} failed={text[props.lang].cannotDraw} onReady={props.onReady} />
+      <Stage
+        label={props.canvasName}
+        cells={props.cells}
+        frameOf={props.frameOf}
+        failed={text[props.lang].cannotDraw}
+        onReady={props.onReady}
+        onPoint={props.onPoint}
+      />
       <Panel>{props.side}</Panel>
     </div>
   );

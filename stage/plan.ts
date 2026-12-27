@@ -93,6 +93,20 @@ export function placeSlots(slots: readonly (string | null)[], cells: readonly Ce
     return c && id !== null ? [{ slot, id, left: c.x * cam.z + cam.x, top: c.y * cam.z + cam.y }] : [];
   });
 }
+/** 窓の中の点 (px, py) が、どの枠の、中のどこに当たるか。枠の中の場所は、枠の元の大きさで数える。どの枠でもなければ null */
+export function hitFrame<F extends { left: number; top: number }>(
+  frames: readonly F[],
+  z: number,
+  px: number,
+  py: number,
+): { frame: F; x: number; y: number } | null {
+  for (const frame of frames) {
+    const x = (px - frame.left) / z;
+    const y = (py - frame.top) / z;
+    if (x >= 0 && y >= 0 && x < CELL.w && y < CELL.h) return { frame, x, y };
+  }
+  return null;
+}
 
 // ---- 止まる場所の予測（2番）。手本は reference/canvas/check6-app/web/canvas.html ----
 /** 最後に動いた時刻 moved から、止まったと見なせるだけ（0.12秒）たったか */

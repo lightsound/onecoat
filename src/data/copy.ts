@@ -29,7 +29,7 @@ export class Copy {
         for (const r of m.runs) {
           this.runs.set(r.id, r);
           this.outbox.delete(`ask ${r.id}`);
-          if (r.state === "undone" || r.state === "failed") this.outbox.delete(`undo ${r.id}`);
+          if (r.state === "undone" || r.state === "failed" || r.kept) this.outbox.delete(`undo ${r.id}`);
         }
         this.v = m.to;
         // 「変わりなし」の返事では知らせない（知らせると、画面が同じ物を作り直す）
@@ -43,9 +43,10 @@ export class Copy {
     this.outbox.set(key, m);
     this.post(m);
   }
-  ask(text: string) {
+  /** at は、指している所。あれば、その所への頼みになる */
+  ask(text: string, at?: { file: string; line: number }) {
     const id = crypto.randomUUID();
-    this.want(`ask ${id}`, { t: "ask", id, text });
+    this.want(`ask ${id}`, at ? { t: "ask", id, text, at } : { t: "ask", id, text });
     return id;
   }
   undo(id: string) {

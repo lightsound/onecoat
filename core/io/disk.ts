@@ -1,7 +1,7 @@
 // 門（gate.ts）が使う、本物のディスクの上のファイル置き場。
 // 2つのファイルを一瞬で入れ替える命令は、Macは renamex_np、Linuxは renameat2（どちらもOSの物を直接呼ぶ）。
 import { dlopen, FFIType } from "bun:ffi";
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import type { Files } from "./gate";
 const mac = process.platform === "darwin";
@@ -71,4 +71,12 @@ export function diskFiles(root: string, tmpDir: string): Files {
     removeTmp: (tmp) => rmSync(inTmp(tmp), { force: true }),
     listTmps: () => readdirSync(tmpDir).map(decodeURIComponent),
   };
+}
+/**
+ * 一時ファイルの置き場を選ぶ（Q29の答え）。ふだんは own（Onecoatの自分の置き場）。
+ * 入れ替えは同じディスクの上でしかできないので、相手のリポジトリが別のディスクにあるときだけ、リポジトリの隣の隠しフォルダーにする。
+ */
+export function tmpPlace(own: string, root: string): string {
+  mkdirSync(own, { recursive: true });
+  return statSync(own).dev === statSync(root).dev ? own : join(dirname(resolve(root)), ".onecoat-tmp");
 }

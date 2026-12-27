@@ -1,6 +1,6 @@
 import { createEffect, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import { makePainter, type Painter } from "@tool/stage/draw";
-import { around, assignSlots, CELL, farOf, isStill, placeSlots, predictStop, track, wheelTo, type Cam, type Cell, type Step } from "@tool/stage/plan";
+import { around, assignSlots, CELL, farOf, hitFrame, isStill, placeSlots, predictStop, track, wheelTo, type Cam, type Cell, type Step } from "@tool/stage/plan";
 import { Frame } from "./Frame";
 /** 本物の画面を入れる枠は、真ん中に近い順に、ここまで（2番） */
 const LIVE = 24;
@@ -12,7 +12,11 @@ export function Stage(props: {
   /** 枠の番号と画面の名前から、映す住所。無ければ、四角だけを描く。枠は使い回すので、住所の名前は枠の番号で決める */
   frameOf?: (slot: number, id: string) => string | null;
   onReady?: (name: string) => void;
+  /** 枠の上を押した。frame は、その枠の中の窓。x と y は、枠の中の場所。枠の無い所を押したら null */
+  onPoint?: (hit: { id: string; frame: Window; x: number; y: number } | null) => void;
 }) {
+  // 枠の番号 → 枠そのもの（押した所を、枠の中へ伝えるため）
+  const frames = new Map<number, HTMLIFrameElement>();
   const [canvas, setCanvas] = createSignal<HTMLCanvasElement | null>(null);
   const [cam, setCam] = createSignal<Cam>({ x: 40, y: 40, z: 0.2 });
   const [painter, setPainter] = createSignal<Painter | null>(null);
@@ -112,11 +116,16 @@ export function Stage(props: {
       requestAnimationFrame(whenStill);
     }
   };
+  const click = (e: MouseEvent) => {
+    const hit = hitFrame(live(), cam().z, e.offsetX, e.offsetY);
+    const frame = hit && frames.get(hit.frame.slot)?.contentWindow;
+    props.onPoint?.(hit && frame ? { id: hit.frame.id, frame, x: hit.x, y: hit.y } : null);
+  };
   return (
-    <div class="relative h-full w-full overflow-hidden" onWheel={wheel}>
+    <div class="relative h-full w-full overflow-hidden" onWheel={wheel} onClick={click}>
       <canvas ref={setCanvas} aria-label={props.label} class="h-full w-full" />
       <For each={live()} keyed={(f) => f.slot}>
-        {(f) => <Frame src={f().src} title={f().id} x={f().left} y={f().top} z={cam().z} w={CELL.w} h={CELL.h} />}
+        {(f) => <Frame ref={(el) => frames.set(f().slot, el)} src={f().src} title={f().id} x={f().left} y={f().top} z={cam().z} w={CELL.w} h={CELL.h} />}
       </For>
       <Show when={failed()}>
         <p role="alert" class="absolute inset-0 grid place-items-center bg-page text-sub">

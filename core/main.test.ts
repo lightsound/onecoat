@@ -112,6 +112,7 @@ async function withMirror(
   };
   const states = new Map<string, string>();
   const said = new Map<string, string>();
+  const kept = new Map<string, boolean>();
   let rest = "";
   const text = new TextDecoder();
   for await (const chunk of p.stdout) {
@@ -128,13 +129,14 @@ async function withMirror(
       for (const r of d.runs) {
         states.set(r.id, r.state);
         said.set(r.id, r.said);
+        kept.set(r.id, r.kept === true);
       }
       end ||= await script(say, file, (id) => states.get(id));
     }
     if (end) await p.stdin.end();
   }
   expect(await p.exited).toBe(0);
-  const result = { code: readFileSync(file, "utf8"), states, said, left: readdirSync(join(dir, "tmp")) };
+  const result = { code: readFileSync(file, "utf8"), states, said, kept, left: readdirSync(join(dir, "tmp")) };
   rmSync(dir, { recursive: true, force: true });
   return result;
 }
@@ -182,5 +184,29 @@ test("当てられない頼みは「直していない」になり、コード�
   });
   expect(r.code).toBe(CARD);
   expect(r.said.get("a")).toStartWith("直していません。");
+  expect(r.left).toEqual([]);
+}, 10_000);
+test("人がすぐ隣の行を書き直していたら、戻さずに残し、残したと知らせる。人の保存は消えない", async () => {
+  const { writeFileSync, readFileSync } = await import("node:fs");
+  let step = 0;
+  const kept: (boolean | undefined)[] = [];
+  const r = await withMirror(CARD, async (say, file, state) => {
+    if (step === 0) {
+      step = 1;
+      await say({ t: "ask", id: "a", text: "「rounded-sm」を「rounded-lg」に", at: { file: "src/Card.tsx", line: 8 } });
+    } else if (step === 1 && state("a") === "done") {
+      step = 2;
+      writeFileSync(file, readFileSync(file, "utf8").replace("<p>3</p>", "<p>三</p>"));
+      await say({ t: "undo", id: "a" });
+    } else if (step === 2) {
+      kept.push(true);
+      return true;
+    }
+    return false;
+  });
+  expect(r.states.get("a")).toBe("done");
+  expect(r.kept.get("a")).toBe(true);
+  expect(kept).toEqual([true]);
+  expect(r.code).toBe(CARD.replace("rounded-sm", "rounded-lg").replace("<p>3</p>", "<p>三</p>"));
   expect(r.left).toEqual([]);
 }, 10_000);

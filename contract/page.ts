@@ -1,7 +1,15 @@
 // 画面と本体が話す言葉。正本はここだけ。画面は型だけを読む（import type）
 import { Schema as S } from "effect";
 export const RunState = S.Literals(["thinking", "checking", "done", "undone", "failed"]);
-export const Run = S.Struct({ id: S.String, asked: S.String, state: RunState, said: S.String, screens: S.Array(S.String) });
+export const Run = S.Struct({
+  id: S.String,
+  asked: S.String,
+  state: RunState,
+  said: S.String,
+  screens: S.Array(S.String),
+  // 「戻す」を頼まれたが、人が同じ所を書き直していて、戻さずに残した
+  kept: S.optional(S.Boolean),
+});
 export const Up = S.Union([
   S.Struct({ t: S.Literal("have"), v: S.Int }),
   // at は、指した所（映したアプリの中のファイルと行）。無ければ、どこも指していない

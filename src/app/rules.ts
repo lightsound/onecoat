@@ -17,7 +17,7 @@ const made = new WeakMap<Run, Ask>();
 export const toAsk = (r: Run): Ask => {
   const had = made.get(r);
   if (had) return had;
-  const ask: Ask = { id: r.id, asked: r.asked, state: r.state, said: r.said, screens: r.screens };
+  const ask: Ask = { id: r.id, asked: r.asked, state: r.state, said: r.said, screens: r.screens, ...(r.kept ? { kept: true } : {}) };
   made.set(r, ask);
   return ask;
 };

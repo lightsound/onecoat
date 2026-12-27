@@ -33,3 +33,13 @@ test("二千件あっても、描くのは見えている分だけ", async () =>
   console.log("二千件", Math.round(performance.now() - t) + "ms", document.querySelectorAll("article").length + "枚");
   expect(document.querySelectorAll("article").length).toBeLessThan(40);
 });
+test("直せなかったとき、直していないことと理由を出す", async () => {
+  show({ ...相談が2件.args, asks: [{ id: "x", asked: "角を丸く", state: "failed", said: "直していません。その名札はない: button9", screens: [] }] });
+  await expect.element(page.getByText("直していません", { exact: true })).toBeVisible();
+  await expect.element(page.getByText("その名札はない: button9", { exact: false })).toBeVisible();
+  expect(page.getByRole("button", { name: "戻す" }).elements()).toHaveLength(0);
+});
+test("戻せなかったとき（人が同じ所を書き直していた）、戻していないと出す", async () => {
+  show({ ...相談が2件.args, asks: [{ id: "x", asked: "角を丸く", state: "done", said: "直しました", screens: [], kept: true }] });
+  await expect.element(page.getByText("戻していません。", { exact: false })).toBeVisible();
+});

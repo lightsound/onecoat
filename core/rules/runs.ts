@@ -5,7 +5,9 @@ export type Event =
   | { is: "asked"; id: string; text: string }
   | { is: "answered"; id: string; said: string; screens: readonly string[] }
   | { is: "checked"; id: string; ok: boolean }
-  | { is: "undone"; id: string };
+  | { is: "undone"; id: string }
+  // 戻そうとしたが、人が同じ所を書き直していたので、何も変えずに残した
+  | { is: "kept"; id: string };
 const over = (r: Run) => r.state === "done" || r.state === "undone" || r.state === "failed";
 /** 出来事を1つ当てる。変わらなければ null */
 export function step(run: Run | undefined, e: Event): Run | null {
@@ -17,7 +19,9 @@ export function step(run: Run | undefined, e: Event): Run | null {
     case "checked":
       return run?.state === "checking" ? { ...run, state: e.ok ? "done" : "failed" } : null;
     case "undone":
-      return run && (run.state === "done" || !over(run)) ? { ...run, state: "undone" } : null;
+      return run && (run.state === "done" || !over(run)) ? { id: run.id, asked: run.asked, state: "undone", said: run.said, screens: run.screens } : null;
+    case "kept":
+      return run?.state === "done" && !run.kept ? { ...run, kept: true } : null;
   }
 }
 export function apply(runs: Runs, v: number, e: Event): { runs: Runs; v: number } {

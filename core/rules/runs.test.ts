@@ -40,3 +40,18 @@ test("同じ頼みごとが2回届いても、1回だけ", () => {
   const one = apply(new Map(), 0, ask);
   expect(apply(one.runs, one.v, ask)).toEqual(one);
 });
+test("戻せずに残した直しは「直した」のまま、残した印が付く。あとで戻せたら、印は消える", () => {
+  let s: { runs: Runs; v: number } = { runs: new Map(), v: 0 };
+  for (const e of [
+    { is: "asked", id: "a", text: "x" },
+    { is: "answered", id: "a", said: "y", screens: [] },
+    { is: "checked", id: "a", ok: true },
+    { is: "kept", id: "a" },
+  ] satisfies Event[])
+    s = apply(s.runs, s.v, e);
+  expect(s.runs.get("a")?.run).toMatchObject({ state: "done", kept: true });
+  // 同じ知らせが2回来ても、変わらない
+  expect(apply(s.runs, s.v, { is: "kept", id: "a" }).v).toBe(s.v);
+  s = apply(s.runs, s.v, { is: "undone", id: "a" });
+  expect(s.runs.get("a")?.run).toEqual({ id: "a", asked: "x", state: "undone", said: "y", screens: [] });
+});

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as fc from "fast-check";
-import { around, assignSlots, farOf, pickLive, placeLive, placeSlots, predictStop, track, zoomAt, type Step } from "./plan";
+import { around, assignSlots, farOf, hitFrame, pickLive, placeLive, placeSlots, predictStop, track, zoomAt, type Step } from "./plan";
 const n = (min: number, max: number) => fc.double({ min, max, noNaN: true });
 test("拡大しても、指した点は動かない", () => {
   fc.assert(
@@ -116,4 +116,15 @@ test("足あとは、0.17秒より古い物を捨てる", () => {
   for (let i = 0; i < 40; i++) trail = track(trail, i * 16, { x: i, y: 0, z: 1 });
   expect((trail.at(-1)?.t ?? 0) - (trail[0]?.t ?? 0)).toBeLessThanOrEqual(170);
   expect(trail.length).toBeGreaterThan(6);
+});
+test("押した点が、どの枠の、中のどこかを答える。枠の外なら、どれでもない", () => {
+  const frames = [
+    { slot: 0, left: 40, top: 40 },
+    { slot: 1, left: 40, top: 240 },
+  ];
+  // 5分の1に縮めた枠（240×160）。左上から 5, 10 の点は、枠の中では 25, 50
+  expect(hitFrame(frames, 0.2, 45, 50)).toEqual({ frame: frames[0]!, x: 25, y: 50 });
+  expect(hitFrame(frames, 0.2, 45, 250)?.frame.slot).toBe(1);
+  expect(hitFrame(frames, 0.2, 45, 220)).toBeNull();
+  expect(hitFrame(frames, 0.2, 290, 50)).toBeNull();
 });

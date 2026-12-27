@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { diskFiles } from "./disk";
+import { diskFiles, tmpPlace } from "./disk";
 import { afterCrash, swap } from "./gate";
 const place = () => {
   const dir = mkdtempSync(join(tmpdir(), "onecoat-disk-"));
@@ -40,4 +40,17 @@ test("リポジトリの外を指す道と、リポジトリの中の一時置�
   expect(() => p.files.read("../outside.txt")).toThrow("リポジトリの外は書かない");
   expect(() => diskFiles(p.root, join(p.root, "tmp"))).toThrow("相手のリポジトリの外に置く");
   p.done();
+});
+test("一時ファイルの置き場: 同じディスクなら自分の置き場、別のディスクならリポジトリの隣の隠しフォルダー", () => {
+  const dir = mkdtempSync(join(tmpdir(), "onecoat-place-"));
+  mkdirSync(join(dir, "repo"));
+  expect(tmpPlace(join(dir, "own"), join(dir, "repo"))).toBe(join(dir, "own"));
+  // Linuxでは /dev/shm が別のディスク。無い環境（Mac）では、この半分は見ない
+  if (existsSync("/dev/shm")) {
+    const other = mkdtempSync("/dev/shm/onecoat-place-");
+    mkdirSync(join(other, "repo"));
+    expect(tmpPlace(join(dir, "own"), join(other, "repo"))).toBe(join(other, ".onecoat-tmp"));
+    rmSync(other, { recursive: true, force: true });
+  }
+  rmSync(dir, { recursive: true, force: true });
 });
