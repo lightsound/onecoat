@@ -92,6 +92,7 @@
 | ツール自身のコードの決まり | `docs/code-rules.md` |
 | まだ決めていないこと | `docs/undecided.md` |
 | まだ確かめていないこと | `docs/unverified.md` |
+| 持ち主のMacでの試しの手順（段階1と2のまとめ） | `docs/mac-trial.md` |
 | 部品と道具の版 | `docs/versions.md` |
 | 使わない物と理由 | `docs/not-using.md` |
 | 使い回せる試作のコード | `reference/README.md` |
