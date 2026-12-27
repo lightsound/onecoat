@@ -23,4 +23,7 @@ go([...window, root + "build/shell"], {
   SELFTEST: "1",
   MIRROR: root + "mirror/fixture",
   MIRROR_HOST: root + "mirror/host.mjs",
+  SELFTEST_FRAMES: "fixture",
+  // 確かめ用アプリは、どの道でも同じ画面を返す。12枚並べる
+  MIRROR_PATHS: Array.from({ length: 12 }, (_, i) => `/p${i}`).join(","),
 });

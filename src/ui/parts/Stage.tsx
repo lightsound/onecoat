@@ -1,4 +1,4 @@
-import { createSignal, For, onCleanup, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import { makePainter, type Painter } from "@tool/stage/draw";
 import { CELL, placeLive, wheelTo, type Cam, type Cell } from "@tool/stage/plan";
 import { Frame } from "./Frame";
@@ -26,6 +26,20 @@ export function Stage(props: {
   const draw = (c: Cam) => {
     painter()?.draw(props.cells, c);
   };
+  // 今すぐ描き、次の2コマでも描く。
+  // Linuxの窓（WebKitGTK、WebGL）では、1回だけ描いた絵が画面に出ないことがある（大きさを変えたあと、1回だけ動かしたあと。2026-12-27）
+  const paint = () => {
+    draw(cam());
+    requestAnimationFrame(() => {
+      draw(cam());
+      requestAnimationFrame(() => draw(cam()));
+    });
+  };
+  // 並べる画面が替わったら、描き直す（映すアプリが起きると、枚数が変わる）
+  createEffect(
+    () => props.cells,
+    () => paint(),
+  );
   const [watch, setWatch] = createSignal<ResizeObserver | null>(null);
   onCleanup(() => watch()?.disconnect());
   onSettled(() => {
@@ -45,10 +59,7 @@ export function Stage(props: {
         p.canvas.width = p.canvas.clientWidth;
         p.canvas.height = p.canvas.clientHeight;
         setView({ w: p.canvas.clientWidth, h: p.canvas.clientHeight });
-        requestAnimationFrame(() => {
-          draw(cam());
-          requestAnimationFrame(() => draw(cam()));
-        });
+        paint();
       });
       size.observe(p.canvas);
       setWatch(size);
@@ -59,7 +70,7 @@ export function Stage(props: {
     e.preventDefault();
     const c = wheelTo(cam(), e);
     setCam(c);
-    draw(c);
+    paint();
   };
   return (
     <div class="relative h-full w-full overflow-hidden" onWheel={wheel}>

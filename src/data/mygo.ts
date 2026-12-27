@@ -12,6 +12,8 @@ export interface Mirror {
   port: number;
   secret: string;
   why: string;
+  /** 並べる画面の道（"/s/winter" など）。今は起動のときに MIRROR_PATHS でもらう（相手のコードから読み取る形は、まだ無い） */
+  paths: string[];
 }
 
 // ---- Services ----

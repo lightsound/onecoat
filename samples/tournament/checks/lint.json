@@ -1,0 +1,60 @@
+{
+ "categories": {
+  "correctness": "off"
+ },
+ "jsPlugins": [
+  "./rules.mjs"
+ ],
+ "overrides": [
+  {
+   "files": [
+    "**/ui/**/*.{ts,tsx}"
+   ],
+   "rules": {
+    "ui-only/imports": "error",
+    "ui-only/globals": "error",
+    "ui-only/clock": "error",
+    "ui-only/tags": "error",
+    "ui-only/borrow": "error",
+    "ui-only/no-module-state": "error"
+   }
+  },
+  {
+   "files": [
+    "**/app/**/*.{ts,tsx}"
+   ],
+   "rules": {
+    "ui-only/no-markup": "error",
+    "ui-only/no-io": "error",
+    "ui-only/borrow": "error",
+    "ui-only/no-words": "error"
+   }
+  },
+  {
+   "files": [
+    "**/data/**/*.{ts,tsx}"
+   ],
+   "rules": {
+    "ui-only/no-ui": "error",
+    "ui-only/borrow": "error"
+   }
+  },
+  {
+   "files": [
+    "**/src/**"
+   ],
+   "rules": {
+    "ui-only/place": "error"
+   }
+  },
+  {
+   "files": [
+    "**/ui/screens/**/*.tsx",
+    "**/ui/parts/**/*.tsx"
+   ],
+   "rules": {
+    "ui-only/calc": "error"
+   }
+  }
+ ]
+}
