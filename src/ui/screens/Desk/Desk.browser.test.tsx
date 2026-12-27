@@ -1,5 +1,6 @@
 import { render } from "@solidjs/web";
 import { expect, test, vi } from "vitest";
+import { commands } from "vitest/browser";
 import { text } from "./Desk.text";
 import "../../design/theme.css";
 import Desk from "./Desk";
@@ -35,3 +36,92 @@ test("キャンバスを描けないとき、描けないと文を出す", async
   vi.unstubAllGlobals();
   stop();
 });
+
+// ---- ここから下は、映すアプリを本当に起こして見る（確かめ用アプリ mirror/fixture の写し。checks/mirror-commands.ts） ----
+declare module "vitest/browser" {
+  interface BrowserCommands {
+    mirrorUp: () => Promise<{ port: number; secret: string }>;
+    mirrorEdit: () => Promise<boolean>;
+  }
+}
+/** 縦に3枚。どれも窓に入る */
+const three = [0, 1, 2].map((i) => ({ id: `s${i}`, x: 0, y: i * 1000 }));
+/** 枠の中のアプリから届く知らせを聞き、合う知らせを送ってきた枠を数える */
+const hear = (want: (said: string) => boolean) => {
+  const from = new Set<MessageEventSource>();
+  const on = (e: MessageEvent<unknown>) => {
+    if (typeof e.data === "string" && want(e.data) && e.source) from.add(e.source);
+  };
+  addEventListener("message", on);
+  return { count: () => from.size, stop: () => removeEventListener("message", on) };
+};
+/** 映すアプリを起こし、作業机に3枚並べ、3枚とも動き出すまで待つ */
+const mirrored = async () => {
+  const up = await commands.mirrorUp();
+  const el = document.createElement("div");
+  document.body.replaceChildren(el);
+  const alive = hear((said) => said === "fixture-alive");
+  const stop = render(
+    () => (
+      <Desk lang="ja" canvasName="c" cells={three} side={null} frameOf={(slot) => `http://f${slot}-${up.secret}.localhost:${up.port}/`} onReady={() => {}} />
+    ),
+    el,
+  );
+  await expect.poll(() => alive.count(), { timeout: 30_000 }).toBe(3);
+  alive.stop();
+  return { stop, frames: () => [...document.querySelectorAll("iframe")] };
+};
+test("映すアプリを選ぶと、その画面がキャンバスに並ぶ", async () => {
+  const desk = await mirrored();
+  expect(desk.frames()).toHaveLength(3);
+  // 枠ごとに、名前の違う住所で映す（1枚が固まっても、ほかを守るため）
+  expect(new Set(desk.frames().map((f) => new URL(f.src).hostname)).size).toBe(3);
+  desk.stop();
+}, 60_000);
+test("映したアプリのファイルを直して保存すると、キャンバスの画面が変わる", async () => {
+  const desk = await mirrored();
+  const edited = hear((said) => said === "fixture-edited");
+  expect(await commands.mirrorEdit()).toBe(true);
+  await expect.poll(() => edited.count(), { timeout: 30_000 }).toBe(3);
+  edited.stop();
+  desk.stop();
+}, 90_000);
+test("キャンバスを動かして戻しても、映した画面は読み直さない", async () => {
+  const desk = await mirrored();
+  const had = desk.frames();
+  const loads = { n: 0 };
+  for (const f of had) f.addEventListener("load", () => loads.n++);
+  const board = document.querySelector("canvas")?.parentElement;
+  const pan = async (dy: number) => {
+    for (let i = 0; i < 10; i++) {
+      board?.dispatchEvent(new WheelEvent("wheel", { deltaY: dy / 10, bubbles: true, cancelable: true }));
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  };
+  // 3枚とも窓の外へ出るまで動かし、戻す
+  await pan(4000);
+  expect(had.every((f) => f.getBoundingClientRect().bottom < 0)).toBe(true);
+  await pan(-4000);
+  expect(desk.frames()).toEqual(had);
+  expect(had.every((f) => f.getBoundingClientRect().bottom > 0)).toBe(true);
+  expect(loads.n).toBe(0);
+  desk.stop();
+}, 60_000);
+test("映した画面の中のリンクで、キャンバスは別のページに替わらない", async () => {
+  const desk = await mirrored();
+  const here = location.href;
+  // 確かめ用アプリに、3通りで外へ出ようとさせる（窓ごと別のページへ行く、新しい窓を開く、外向きのリンクを押す）
+  const tried = hear((said) => said.startsWith("fixture-escape-tried"));
+  for (const f of desk.frames()) f.contentWindow?.postMessage("fixture-escape", "*");
+  await expect.poll(() => tried.count(), { timeout: 15_000 }).toBe(3);
+  tried.stop();
+  // そのあとも、同じページに、キャンバスと3枚の枠があり、枠の中は動いている
+  const still = hear((said) => said === "fixture-alive");
+  await expect.poll(() => still.count(), { timeout: 15_000 }).toBe(3);
+  still.stop();
+  expect(location.href).toBe(here);
+  expect(document.querySelector("canvas")).not.toBeNull();
+  expect(desk.frames()).toHaveLength(3);
+  desk.stop();
+}, 60_000);
