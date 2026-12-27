@@ -38,6 +38,11 @@
 
 「設計メモに名前がなく、骨組みに入っている物」は、@effect/platform-bun、@solidjs/compiler、@solidjs/vite-plugin、@tailwindcss/vite、@types/bun、@vitest/browser-playwright、playwright、@webgpu/types、@effect/tsgo。どれも決めた物を動かすための付き物だが、許可をもらうときに分けて見せる。
 
+## 本体をまとめる命令（Bun 1.5.0 の `bun build --help` で確かめた、2026-12-27）
+- 1ファイルにまとめる（普通のBunを同梱する形）: `bun build --compile core/main.ts --outfile 出力`
+- 機械語まで事前に作る（事前コンパイル。Bun 1.5 では「実験的」の印つき）: `bun build --compile --aot core/main.ts --outfile 出力`
+- どちらも、GitHubが貸すMacで起きて動いた（M-3）。OSごとに作る。
+
 ## Macに入れる道具（入れる前に人に聞く）
 git、gh（段階0から要る）、Bun 1.5、Go 1.27（骨組みは 1.27.3 以上。実験は 1.27.5）、golangci-lint 2.14.0、Appleの開発道具（Command Line Tools。`go test -race` に要る）、Node 22.18以上（Vite+が要る）、Chromium。すでにある物は入れ直さない。Claude Codeは、`claude -p` を使える版（実験は 2.1.356 と 2.1.358）。
 
