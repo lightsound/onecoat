@@ -533,8 +533,10 @@ await new Promise(r=>setTimeout(r,50)); document.querySelector("form button").cl
 
 // pointUndo は、その頼みの「戻す」を押す。
 const pointUndo = `
-const card=[...document.querySelectorAll("article")].find(a=>a.innerText.includes(%q));
-const b=card&&[...card.querySelectorAll("button")].at(-1); if(!b) return "戻すボタンがない: "+(card?card.innerText:"頼みが見えない"); b.click(); return "ok";`
+const find=()=>{const card=[...document.querySelectorAll("article")].find(a=>a.innerText.includes(%q));return {card,b:card&&[...card.querySelectorAll("button")].at(-1)}};
+// 確かめが終わって「直しました」になるまで、ボタンは出ない。30秒まで待つ
+for(let i=0;i<600&&!find().b;i++)await new Promise(r=>setTimeout(r,50));
+const {card,b}=find(); if(!b) return "戻すボタンがない: "+(card?card.innerText:"頼みが見えない"); b.click(); return "ok";`
 
 // pointAskUndo は、段階3の通し。映した画面の1か所を押して指し、頼み、ファイルが変わって枠に映るのを見て、戻すとファイルが元に戻るのを見る（AIは、にせ）。
 func pointAskUndo(w *mygo.Window, file string) string {

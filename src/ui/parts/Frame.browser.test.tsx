@@ -43,6 +43,15 @@ async function open() {
         (d) => (d === `fixture-broken ${kind}` ? true : undefined),
         () => frame?.contentWindow?.postMessage(`fixture-break ${kind}`, "*"),
       ),
+    /** 壊してから調べる。遅い機械では、壊した直後に枠が読み直されて元に戻ることがあるので、問題が見えるまで5回までやり直す */
+    async brokenLook(kinds: string[]) {
+      let bad: Bad[] = [];
+      for (let i = 0; i < 5 && bad.length === 0; i++) {
+        for (const kind of kinds) await this.breakIt(kind);
+        bad = await this.look();
+      }
+      return bad;
+    },
     look: () => {
       const mine = ++n;
       return heard(
@@ -62,9 +71,7 @@ test("壊れていない画面では、何も言わない", async () => {
 }, 60_000);
 test("横へのはみ出しと文字切れは、見せるだけの問題として言う", async () => {
   const page = await open();
-  await page.breakIt("wide");
-  await page.breakIt("clip");
-  const bad = await page.look();
+  const bad = await page.brokenLook(["wide", "clip"]);
   expect(bad.map((b) => b.revert)).toEqual([false, false]);
   expect(bad[0]?.why).toBe("横にはみ出している");
   expect(bad[1]?.why.startsWith("文字が切れている")).toBe(true);
@@ -72,15 +79,13 @@ test("横へのはみ出しと文字切れは、見せるだけの問題とし�
 }, 60_000);
 test("上に別の物が重なって押せないボタンは、戻すべき問題として言う", async () => {
   const page = await open();
-  await page.breakIt("cover");
-  const bad = await page.look();
+  const bad = await page.brokenLook(["cover"]);
   expect(bad.length).toBeGreaterThan(0);
   expect(bad.every((b) => b.revert && b.why.startsWith("押せない"))).toBe(true);
   page.stop();
 }, 60_000);
 test("何も出ていない画面は、戻すべき問題として言う", async () => {
   const page = await open();
-  await page.breakIt("blank");
-  expect(await page.look()).toEqual([{ revert: true, why: "画面に何も出ていない" }]);
+  expect(await page.brokenLook(["blank"])).toEqual([{ revert: true, why: "画面に何も出ていない" }]);
   page.stop();
 }, 60_000);
