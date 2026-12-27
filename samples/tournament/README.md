@@ -4,7 +4,7 @@ Onecoatがキャンバスに映す相手。18番の決まり（`src/ui` 見た�
 もとは `reference/app-template/`。データは作り物で、どこにもつながらない（`src/data/connection.ts`）。
 
 - 画面: `/s/winter`（大会の表）、`/s/broken`（失敗の画面）、ほかの住所（見つからない画面）。
-- 部品は、Onecoatのリポジトリの `node_modules` を使う。ここで `bun install` はしない。`package.json` は、部品だけのPRで別に足す（部品の検査の決まり）。
+- 部品は、Onecoatのリポジトリの `node_modules` を使う。ここで `bun install` はしない。`package.json` に部品は書いていない。
 - Onecoat自身の確かめ（書式、検査、仕様）からは外してある。このアプリ用の決まりは `checks/rules.md`。
 
 ## まだ直していない所（`reference/README.md` の番号）
