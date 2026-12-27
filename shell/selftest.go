@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha1" //nolint:gosec // 守りのためではなく、同じ中身かを見分けるための指紋
+	"encoding/hex"
 	"fmt"
 	"image"
 	"image/png"
@@ -10,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -216,6 +219,26 @@ await new Promise(r=>setTimeout(r,%d));removeEventListener("message",on);return 
 	return heard
 }
 
+// frameShown は、「このファイルは、この指紋のコードで動いている」と名乗った枠の数を返す（映った、の証拠。15番）。
+// 枠に聞き（"ask"）、wait の間、返事を集める。
+func frameShown(w *mygo.Window, name, print string, wait time.Duration) float64 {
+	said, err := mygo.EvalAs[float64](w.Page(), fmt.Sprintf(`
+const from=new Set();const on=(e)=>{if(e.data&&e.data.t==="ev"&&e.data.ev&&e.data.ev[%q]===%q)from.add(e.source)};addEventListener("message",on);
+for(const f of document.querySelectorAll("iframe"))f.contentWindow?.postMessage("ask","*");
+await new Promise(r=>setTimeout(r,%d));removeEventListener("message",on);return from.size`, name, print, wait.Milliseconds()))
+	if err != nil {
+		fmt.Println("枠の指紋を聞けない:", err)
+		return 0
+	}
+	return said
+}
+
+// filePrint は、中身の指紋。mirror/evidence.mjs と同じ作り方（短くした sha1）。
+func filePrint(code []byte) string {
+	sum := sha1.Sum(code) //nolint:gosec // 守りのためではなく、同じ中身かを見分けるための指紋
+	return hex.EncodeToString(sum[:])[:16]
+}
+
 // editShows は、映しているアプリのファイルを1か所直して保存し、全部の枠が新しいコードで動くまでの時間を見る。
 // 直したらすぐ変わる（段階2）。確かめ用アプリは、知らせの言葉を変えると、新しい言葉を送ってくる。
 func editShows(w *mygo.Window, file string, n float64) string {
@@ -226,14 +249,27 @@ func editShows(w *mygo.Window, file string, n float64) string {
 	if !bytes.Contains(code, []byte("fixture-alive")) {
 		return "直す所が見つからない"
 	}
+	edited := bytes.Replace(code, []byte("fixture-alive"), []byte("fixture-edited"), 1)
+	name := "src/" + filepath.Base(file)
+	if old := frameShown(w, name, filePrint(code), time.Second); old < n {
+		return fmt.Sprintf("直す前のコードの指紋を名乗った枠は %v枚のうち %v枚", n, old)
+	}
 	start := time.Now()
-	if err := os.WriteFile(file, bytes.Replace(code, []byte("fixture-alive"), []byte("fixture-edited"), 1), 0o600); err != nil {
+	if err := os.WriteFile(file, edited, 0o600); err != nil {
 		return "直したファイルを書けない: " + err.Error()
 	}
 	got := 0.0
 	for time.Since(start) < 20*time.Second {
 		if got = frameAlive(w, "fixture-edited", 300*time.Millisecond); got >= n {
 			fmt.Printf("直して保存してから、%v枚の枠が全部変わるまで: %dミリ秒以内\n", n, time.Since(start).Milliseconds())
+			// 本当に変わった枠が、新しいコードの指紋を名乗るか。古い指紋を名乗る枠が残っていないか
+			if shown := frameShown(w, name, filePrint(edited), time.Second); shown < n {
+				return fmt.Sprintf("新しいコードの指紋を名乗った枠は %v枚のうち %v枚", n, shown)
+			}
+			if stale := frameShown(w, name, filePrint(code), time.Second); stale > 0 {
+				return fmt.Sprintf("変わったのに、古いコードの指紋を名乗る枠が %v枚", stale)
+			}
+			fmt.Printf("指紋: %v枚とも、新しいコードの指紋を名乗った\n", n)
 			return ""
 		}
 	}
