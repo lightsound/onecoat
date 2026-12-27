@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 
 	"github.com/egoist/mygo"
 	"onecoat/shell/carry"
@@ -54,6 +55,25 @@ func corePath() (string, error) {
 	return filepath.Join(filepath.Dir(exe), "..", "Resources", "core.js"), nil
 }
 
+// checkWindow は、確かめ用の窓の置き方。
+// Mac以外: 見えない窓。Linuxでは、これで中の枠が動く。
+// Mac: 見えない窓だと、中の枠が止まることが多い（GitHubが貸すMacで、5回のうち4回。docs/unverified.md の S-10）。
+// そこで、枠なしの窓を画面の外（左上のずっと先）に出しておく。人の目には入らないが、Macは「出ている窓」として扱う（Q33の1の答え、2026-12-27）。
+func checkWindow() mygo.WindowOptions {
+	o := mygo.WindowOptions{Title: "Onecoat 確かめ", Width: 1200, Height: 800, UseContentSize: true, DisableClose: true}
+	if runtime.GOOS != "darwin" {
+		o.Hidden = true
+		return o
+	}
+	o.Position = &mygo.Point{X: -6000, Y: -6000}
+	o.Frameless = true
+	o.DisableFocus = true
+	o.DisableResize = true
+	o.DisableMinimize = true
+	o.DisableMaximize = true
+	return o
+}
+
 func main() {
 	if len(os.Args) > 2 && os.Args[1] == "--echo" {
 		if err := carry.Echo(os.Args[2]); err != nil {
@@ -94,7 +114,7 @@ func main() {
 		// 小さく、いつも手前に置く。自分だけでは閉じられず、キャンバスの窓を閉じると一緒に閉じる
 		stop := mygo.NewWindow(mygo.WindowOptions{Title: "Onecoat 止める", Width: 240, Height: 130, UseContentSize: true, Position: &mygo.Point{X: 40, Y: 60}, AlwaysOnTop: true, DisableResize: true, DisableClose: true, DisableMaximize: true, DisableFullScreen: true})
 		// 確かめ用の窓。人には見せない。直した画面を元の大きさで開き直して、見た目を調べる（11番）。キャンバスの窓とは別の画面枠
-		check := mygo.NewWindow(mygo.WindowOptions{Title: "Onecoat 確かめ", Width: 1200, Height: 800, UseContentSize: true, Hidden: true, DisableClose: true})
+		check := mygo.NewWindow(checkWindow())
 		fmt.Println("サイト分離（確かめ用の窓）:", siteIsolation(check.Page().NativeHandle()))
 		w.OnClosed(func() { mygo.App.Quit() })
 		// 本物の窓の通しの確かめ。配るアプリには入らない（最初の移動の前に呼ぶ）
