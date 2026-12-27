@@ -72,8 +72,8 @@ export const readLooks = () => {
   );
 };
 /** 調べた結果を、本体へ返す */
-export const writeLooked = (n: number, bad: readonly { revert: boolean; why: string }[]) => {
-  post({ t: "looked", n, bad });
+export const writeLooked = (n: number, bad: readonly { revert: boolean; why: string }[] | string) => {
+  post(typeof bad === "string" ? { t: "looked", n, bad: [], cannot: bad } : { t: "looked", n, bad });
 };
 export const writeAsk = (text: string, at?: { file: string; line: number; path?: string }) => {
   copy.ask(text, at);

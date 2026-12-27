@@ -63,8 +63,8 @@ const main = Effect.gen(function* () {
   let checker: number | null = null;
   let looks = 0;
   const waiting = new Map<number, (bad: readonly Bad[] | null) => void>();
-  /** 確かめ用の窓に、画面を開いて調べてもらう。窓が無い、20秒答えない、なら null */
-  const look = screenLook((path, want) =>
+  /** 確かめ用の窓に、画面を開いて調べてもらう。窓が無い、決めた秒数答えない、窓が「調べられない」と言う、なら null */
+  const look = screenLook((path, seconds, want) =>
     Effect.promise<readonly Bad[] | null>(
       (signal) =>
         new Promise((done) => {
@@ -76,7 +76,10 @@ const main = Effect.gen(function* () {
             clearTimeout(late);
             done(bad);
           };
-          const late = setTimeout(() => end(null), 20_000);
+          const late = setTimeout(() => {
+            console.error("見た目の確かめができない: 確かめ用の窓が", seconds, "秒答えない");
+            end(null);
+          }, seconds * 1000);
           signal.addEventListener("abort", () => end(null));
           waiting.set(n, end);
           send({ t: "page", page: to, body: toPage({ t: "look", n, path, ...(want ? { want } : {}) }) });
@@ -171,7 +174,18 @@ const main = Effect.gen(function* () {
         checker = page;
         return;
       case "looked":
-        waiting.get(m.n)?.(m.bad);
+        if (m.cannot !== undefined) {
+          const why: Record<string, string> = {
+            "no-frame": "枠が置かれない",
+            "not-alive": "枠の中のアプリが動き出さない",
+            "no-answer": "枠は動いているが、調べた結果を答えない",
+          };
+          console.error(
+            "見た目の確かめができない:",
+            why[m.cannot] ?? (m.cannot.startsWith("stale-") ? `枠が新しいコードを映さない（古いコードを名乗った回数 ${m.cannot.slice(6)}）` : m.cannot),
+          );
+        }
+        waiting.get(m.n)?.(m.cannot === undefined ? m.bad : null);
         return;
       case "undo":
         // 先にコードから取り除く。取り除けなければ、「戻した」とは言わない

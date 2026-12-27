@@ -25,6 +25,7 @@ test("調べられなかったとき、直す前を覚えていない画面で�
   const none = fake([null, [dead]]);
   await run(none.before("/a"));
   expect(await run(none.after("/a", want))).toBeNull();
+  // 直す前を覚えていない画面は、聞きもしない
   const other = fake([[], [dead]]);
   await run(other.before("/a"));
   expect(await run(other.after("/b", want))).toBeNull();

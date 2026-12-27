@@ -27,7 +27,7 @@ export default function Check() {
               w={1200}
               h={800}
               ref={(el) => {
-                void writeLook(() => el.contentWindow, now.n, now.want).then((bad) => bad && writeLooked(now.n, bad));
+                void writeLook(() => el.contentWindow, now.n, now.want).then((bad) => writeLooked(now.n, bad));
               }}
             />
           )}

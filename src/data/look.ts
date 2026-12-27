@@ -15,14 +15,17 @@ export function readBad(bad: unknown): Bad[] {
 /**
  * 開いたばかりの枠に、見た目を調べてもらう。枠の中のアプリが動き出す（指紋を名乗る）のを待ち、少し置いてから聞く。
  * want は、直したあとに調べるとき。枠が新しいコードの指紋を名乗るまでは聞かない。
- * 15秒たっても動き出さない、答えないときは null（調べられなかった）。
+ * 15秒たっても動き出さない、答えないときは、調べられなかった理由の文を返す。
  */
-export function writeLook(find: () => Frame | null, n: number, want?: { file: string; print: string }): Promise<Bad[] | null> {
+export function writeLook(find: () => Frame | null, n: number, want?: { file: string; print: string }): Promise<Bad[] | string> {
   return new Promise((done) => {
     // 枠の中の窓は、枠が画面に置かれてからでないと取れないので、使うたびに取り直す
     const post = (message: unknown) => find()?.postMessage(message, "*");
     let asked = false;
-    const end = (found: Bad[] | null) => {
+    // 調べられなかったときに、どこで止まったかを言うための数
+    let named = 0;
+    let other = 0;
+    const end = (found: Bad[] | string) => {
       removeEventListener("message", on);
       clearTimeout(late);
       clearInterval(again);
@@ -33,6 +36,10 @@ export function writeLook(find: () => Frame | null, n: number, want?: { file: st
       const m = e.data as { t?: unknown; n?: unknown; bad?: unknown; ev?: Record<string, unknown> | null } | null;
       if (!m || typeof m !== "object") return;
       // 動き出した。描き終わるのを少し待ってから聞く
+      if (m.t === "ev") {
+        named++;
+        if (want && m.ev?.[want.file] !== want.print) other++;
+      }
       // want があるときは、そのファイルがその指紋で動いていると名乗るまで待つ
       if (m.t === "ev" && !asked && (!want || m.ev?.[want.file] === want.print)) {
         asked = true;
@@ -40,7 +47,14 @@ export function writeLook(find: () => Frame | null, n: number, want?: { file: st
       }
       if (m.t === "looked" && m.n === n) end(readBad(m.bad));
     };
-    const late = setTimeout(() => end(null), 15_000);
+    const late = setTimeout(
+      () =>
+        end(
+          // 理由は名前で返す（文にするのは本体）
+          !find() ? "no-frame" : named === 0 ? "not-alive" : !asked ? `stale-${other}` : "no-answer",
+        ),
+      15_000,
+    );
     // 名乗りを聞き逃していても進むように、名乗り直しを頼み続ける
     const again = setInterval(() => {
       if (!asked) post("ask");
