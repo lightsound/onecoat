@@ -91,7 +91,7 @@ func main() {
 		core.carry = c
 		// 映すアプリ。今は MIRROR に場所を書く（選ぶ画面は、まだ無い）
 		core.mirror.start(os.Getenv("MIRROR"))
-		// 1枚が固まってもほかを守る仕組みを、最初の移動の前に入れる（Macだけ。効くかは shell/trial.go の試しで見る）
+		// 1枚が固まってもほかを守る仕組みを、最初の移動の前に入れる（Macだけ。この順番でだけ効く。shell/trial.go の試し）
 		w := mygo.NewWindow(mygo.WindowOptions{Width: 1200, Height: 800})
 		set := siteIsolation(w.Page().NativeHandle())
 		fmt.Println("サイト分離:", set)
