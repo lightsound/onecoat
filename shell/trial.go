@@ -119,7 +119,39 @@ func trialAll() int {
 			return 1
 		}
 	}
+	if why := trialVerdict(runtime.GOOS, lines); why != "" {
+		fmt.Println("試しでだめ:", why)
+		return 1
+	}
 	return 0
+}
+
+// trialVerdict は、Macで「1枚が固まってもほかを守る仕組み」が効かなくなっていたら、その理由を返す（効いていれば空）。
+// 見るのは、Onecoatが使う形（最初の移動の前に入れる。名前の頭だけ違う住所）の結果。Mac以外では見ない。
+func trialVerdict(goos string, lines []string) string {
+	if goos != "darwin" {
+		return ""
+	}
+	for _, l := range lines {
+		var r trialResult
+		if err := json.Unmarshal([]byte(l), &r); err != nil || r.Order != "sub" {
+			continue
+		}
+		switch {
+		case r.Set != "on":
+			return "サイト分離が入らない（" + r.Set + "）" + r.Note
+		case !r.Frames:
+			return "サイト分離を入れると、枠が映らない。" + r.Note
+		case !r.Hung:
+			return "固まらせたはずの枠が止まっていない（試しが成り立っていない）"
+		case !r.HostLive:
+			return "1枚が固まると、窓の画面も固まった"
+		case !r.PeerLive:
+			return "1枚が固まると、もう1枚も固まった"
+		}
+		return ""
+	}
+	return "Onecoatが使う形（sub）の結果が無い"
 }
 
 func lastBytes(b []byte, n int) string {
