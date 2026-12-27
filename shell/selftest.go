@@ -3,8 +3,13 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"image"
 	"image/png"
+	"net"
+	"net/http"
+	"net/url"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -67,6 +72,42 @@ func selftest(w *mygo.Window, loaded <-chan struct{}) {
 		fmt.Println("通しでだめ:", why)
 		os.Exit(1)
 	}
+	// 映すアプリを渡されたときは、枠が並び、その中に相手の画面（確かめ用アプリは緑）が出ているかも見る
+	if os.Getenv("MIRROR") != "" {
+		n, err := mygo.EvalAs[float64](w.Page(), "return document.querySelectorAll('iframe').length")
+		if err != nil || n < 2 || n > 24 {
+			fmt.Println("通しでだめ: 枠の数が違う", n, err)
+			os.Exit(1)
+		}
+		// 枠の中のアプリが動いているか。相手のVite+は、最初の1回だけ部品をまとめ直すので、20秒まで待つ
+		alive := 0.0
+		for range 10 {
+			if alive = frameAlive(w); alive >= n {
+				break
+			}
+		}
+		if alive < n {
+			fmt.Println("通しでだめ: 枠", n, "枚のうち、中のアプリが動いたのは", alive, "枚")
+			fmt.Println(frameClues(w))
+			os.Exit(1)
+		}
+		// 窓の絵にも、枠の中が写っているか。
+		// Macでは、サイト分離を入れると、窓の絵（CapturePage）に枠の中が写らなかった（2026-12-27、GitHubが貸すMac。docs/unverified.md の M-8）。
+		// 写らない理由と撮り方が決まるまで、Macでは結果を出すだけにする。ほかでは、写らなければ落とす。
+		again, err := w.CapturePage()
+		if err != nil {
+			fmt.Println("絵を撮れない:", err)
+			os.Exit(1)
+		}
+		if why := framesShow(again, wide); why != "" {
+			if runtime.GOOS != "darwin" {
+				fmt.Println("通しでだめ:", why)
+				os.Exit(1)
+			}
+			fmt.Println("枠の絵（Mac、まだ写らない）:", why)
+		}
+		fmt.Println("枠:", n, "枚")
+	}
 	fmt.Println("通しOK")
 	mygo.App.Quit()
 }
@@ -98,9 +139,73 @@ func canvasShows(shot []byte, wide float64) string {
 		r, _, _, _ := img.At(img.Bounds().Min.X+int(x*k), img.Bounds().Min.Y+int(y*k)).RGBA()
 		return r >> 8
 	}
-	// 最初の四角は (40,40) から 240×160。真ん中は (160,120)、背景は (20,20)
-	if box, back := light(160, 120), light(20, 20); box < 200 || back > 80 || back < 20 {
+	// 最初の四角は (40,40) から 240×160。真ん中は (160,120)、背景は (20,20)。枠が上に載っていても、枠の中は明るい
+	if box, back := light(160, 120), light(20, 20); box < 150 && !isGreen(img, 160*k, 120*k) || back > 80 || back < 20 {
 		return fmt.Sprintf("キャンバスに画面の四角が出ていない（四角の明るさ %d、背景の明るさ %d）", box, back)
+	}
+	return ""
+}
+
+func isGreen(img image.Image, x, y float64) bool {
+	r, g, b, _ := img.At(img.Bounds().Min.X+int(x), img.Bounds().Min.Y+int(y)).RGBA()
+	return g>>8 > 150 && r>>8 < 90 && b>>8 < 120
+}
+
+// frameClues は、枠が出ないときの手がかり（1枚目の住所と、そこへ外枠から取りに行った結果）。
+func frameClues(w *mygo.Window) string {
+	src, err := mygo.EvalAs[string](w.Page(), "return document.querySelector('iframe')?.src ?? ''")
+	if err != nil || src == "" {
+		return fmt.Sprint("手がかり: 枠の住所が読めない ", err)
+	}
+	u, err := url.Parse(src)
+	if err != nil {
+		return fmt.Sprint("手がかり: 住所の形が違う ", err)
+	}
+	said := "手がかり: 住所の形 " + strings.Replace(u.Host, strings.SplitN(u.Hostname(), "-", 2)[len(strings.SplitN(u.Hostname(), "-", 2))-1], "秘密.localhost", 1)
+	ips, err := net.LookupHost(u.Hostname())
+	said += fmt.Sprint(" / 名前を引いた結果 ", ips, " ", err)
+	for _, ip := range []string{"127.0.0.1", "[::1]"} {
+		req, err := http.NewRequest(http.MethodGet, "http://"+ip+":"+u.Port()+"/", nil)
+		if err != nil {
+			continue
+		}
+		req.Host = u.Host
+		res, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+		if err != nil {
+			said += fmt.Sprint(" / ", ip, " つながらない ", err)
+			continue
+		}
+		_ = res.Body.Close()
+		said += fmt.Sprint(" / ", ip, " ", res.StatusCode)
+	}
+	return said
+}
+
+// frameAlive は、枠の中のアプリが動いているか（知らせを送ってくるか）を2秒聞き、送ってきた枠の数を返す。
+func frameAlive(w *mygo.Window) float64 {
+	heard, err := mygo.EvalAs[float64](w.Page(), `
+const from=new Set();const on=(e)=>{if(e.data==="fixture-alive")from.add(e.source)};addEventListener("message",on);
+await new Promise(r=>setTimeout(r,2000));removeEventListener("message",on);return from.size`)
+	if err != nil {
+		fmt.Println("枠の知らせを聞けない:", err)
+		return 0
+	}
+	return heard
+}
+
+// framesShow は、1枚目と2枚目の枠の真ん中に、確かめ用アプリの色（緑）が出ているかを見る。
+// 2枚目は (320,40) から。枠ごとに住所の名前が違うので、2枚とも出れば、名前の違う住所で映せている。
+func framesShow(shot []byte, wide float64) string {
+	img, err := png.Decode(bytes.NewReader(shot))
+	if err != nil || wide <= 0 {
+		return fmt.Sprint("絵を読めない: ", err)
+	}
+	k := float64(img.Bounds().Dx()) / wide
+	for i, at := range [][2]float64{{160, 120}, {440, 120}} {
+		if !isGreen(img, at[0]*k, at[1]*k) {
+			r, g, b, _ := img.At(img.Bounds().Min.X+int(at[0]*k), img.Bounds().Min.Y+int(at[1]*k)).RGBA()
+			return fmt.Sprintf("%d枚目の枠に、映したアプリの画面が出ていない（色 %d,%d,%d）", i+1, r>>8, g>>8, b>>8)
+		}
 	}
 	return ""
 }

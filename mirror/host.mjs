@@ -8,6 +8,7 @@
 // 相手の .env のファイルと、親から来た VITE_ の値は渡さない（本番の値が画面に入らないように。10番）。
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -101,6 +102,20 @@ const server = await createServer({
 }).catch((e) => fail(`Vite+ を起こせない: ${e?.message ?? e}`));
 await server.listen();
 const { port } = server.httpServer.address();
+// x.localhost という名前は、IPv6の自分（::1）を指すことがある（Macの窓）。同じ番号で ::1 でも待ち、そのまま 127.0.0.1 へ渡す。
+// IPv6が無い機械では待てないので、そのときは IPv4 だけで続ける（理由は記録に残す）。
+const six = net.createServer((from) => {
+  const to = net.connect(port, "127.0.0.1");
+  from.pipe(to).pipe(from);
+  const drop = () => {
+    from.destroy();
+    to.destroy();
+  };
+  from.on("error", drop);
+  to.on("error", drop);
+});
+six.on("error", (e) => console.error("::1 では待てない（IPv4だけで続ける）:", e.message));
+six.listen(port, "::1");
 say({ t: "up", port, secret, vitePlus: found.version });
 
 process.stdin.resume();
