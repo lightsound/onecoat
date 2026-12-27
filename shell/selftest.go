@@ -450,11 +450,12 @@ func stopWhenFrozen(w, stop *mygo.Window) string {
 }
 
 // frameStates は、枠に word を言い、返ってきた状態の知らせを集める（同じ知らせは1つにまとめ、枚数を数える）。
+// 全部の枠が答えるまで、5秒まで待つ（GitHubが貸すMacで、0.4秒では1枚も答えないことがあった）。
 func frameStates(w *mygo.Window, word string) (map[string]float64, error) {
 	said, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(`
-const got={};const on=(e)=>{if(typeof e.data==="string"&&e.data.startsWith("fixture-state "))got[e.data.slice(14)]=(got[e.data.slice(14)]||0)+1};addEventListener("message",on);
-for(const f of document.querySelectorAll("iframe"))f.contentWindow?.postMessage(%q,"*");
-await new Promise(r=>setTimeout(r,400));removeEventListener("message",on);return JSON.stringify(got)`, word))
+const got={};let heard=0;const on=(e)=>{if(typeof e.data==="string"&&e.data.startsWith("fixture-state ")){got[e.data.slice(14)]=(got[e.data.slice(14)]||0)+1;heard++}};addEventListener("message",on);
+const frames=document.querySelectorAll("iframe");for(const f of frames)f.contentWindow?.postMessage(%q,"*");
+for(let i=0;i<100&&heard<frames.length;i++)await new Promise(r=>setTimeout(r,50));removeEventListener("message",on);return JSON.stringify(got)`, word))
 	if err != nil {
 		return nil, err
 	}
