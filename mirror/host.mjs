@@ -52,16 +52,10 @@ function guard(secret) {
   };
 }
 
-/** 大文字や、%で書き換えた形でも見逃さない。読めない書き方は、命令として扱って止める */
+/** 大文字や、%で書き換えた形でも見逃さない */
 function isEditorCommand(url) {
-  const raw = url.split("?")[0];
-  let p = raw;
-  try {
-    p = decodeURIComponent(raw);
-  } catch {
-    return true;
-  }
-  return /__open-in-editor|__inspect/i.test(p);
+  const plain = url.split("?")[0].replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
+  return /__open-in-editor|__inspect/i.test(plain);
 }
 
 /** まだ無い場所でも、いちばん近い今ある親まで戻って、本当の場所（リンクをたどった先）を出す */

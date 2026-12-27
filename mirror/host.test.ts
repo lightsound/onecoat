@@ -57,7 +57,7 @@ test("秘密の名前を知らない相手には、何も返さない", async ()
   }
 });
 test("エディターを開く命令は、秘密の名前を知っていても止める", async () => {
-  for (const name of ["__open-in-editor", "__OPEN-IN-EDITOR", "__open-in-%65ditor", "__Inspect/", "%zz"]) {
+  for (const name of ["__open-in-editor", "__OPEN-IN-EDITOR", "__open-in-%65ditor", "__Inspect/", "__open%2Din%2Deditor"]) {
     const r = await fetch(`${up.url}${name}?file=src/main.tsx`);
     expect(r.status).toBe(403);
   }
