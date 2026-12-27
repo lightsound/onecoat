@@ -7,11 +7,12 @@ import type { Problem } from "./fix";
 /** 確かめの出力から、問題を1件ずつ取り出す。行の番号は入れない（直すと行がずれるので、同じ問題を別の物と数えないため） */
 export function problemsOf(output: string): string[] {
   const found: string[] = [];
-  const lines = output.split("\n");
+  // 色の印を取る。場所の行は、環境で「,-[」にも「╭─[」にもなる（GitHubが貸すMacでは、色つきで後者だった）
+  const lines = output.replace(/\u001B\[[0-9;]*m/g, "").split("\n");
   for (let i = 0; i < lines.length; i++) {
     const head = /^\s*[x×!⚠]\s+(.+)$/.exec(lines[i] ?? "");
     if (!head?.[1]) continue;
-    const at = lines.slice(i + 1, i + 8).find((l) => /^\s*,-\[/.test(l));
+    const at = lines.slice(i + 1, i + 8).find((l) => /^\s*(,-|╭─)\[/.test(l));
     const file = at ? /\[(.+?):\d+:\d+\]/.exec(at)?.[1] : undefined;
     found.push(file ? `${file}: ${head[1].trim()}` : head[1].trim());
   }
@@ -27,7 +28,7 @@ const run = (root: string, seconds: number): Effect.Effect<string[] | null> =>
       stdout: "pipe",
       stderr: "pipe",
       stdin: "ignore",
-      env: { ...process.env, NO_COLOR: "1" },
+      env: { ...process.env, NO_COLOR: "1", FORCE_COLOR: "0" },
     });
     const stop = () => child.kill();
     signal.addEventListener("abort", stop);

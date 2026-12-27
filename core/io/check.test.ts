@@ -21,6 +21,11 @@ Found 2 errors and 0 warnings in 35 files (290ms, 4 threads)`;
     "src/app/rules.ts: ui-only(no-io): fetch は data/ に置く。",
   ]);
   expect(problemsOf("pass: Found no warnings")).toEqual([]);
+  // 色つきで、枠の線が違う形（GitHubが貸すMacで出た形）
+  const mac =
+    " \u001B[38;2;225;80;80;1m×\u001B[0m \u001B[38;2;225;80;80;1mtypescript(TS2322): Type 'number' is not assignable to type 'string'.\u001B[0m\n" +
+    "    ╭─[\u001B[38;2;92;157;255;1msrc/app/rules.ts\u001B[0m:15:14]\n \u001B[2m15\u001B[0m │ export const old: string = 1;\n    ╰────\n";
+  expect(problemsOf(mac)).toEqual(["src/app/rules.ts: typescript(TS2322): Type 'number' is not assignable to type 'string'."]);
 });
 test("見本アプリで: 元からある問題は責めず、直して増えた型の間違いだけを「戻して直させる問題」として言う", async () => {
   const dir = mkdtempSync(join(tmpdir(), "onecoat-check-"));
