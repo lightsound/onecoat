@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha1" //nolint:gosec // 守りのためではなく、同じ中身かを見分けるための指紋
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/png"
@@ -116,6 +117,10 @@ func selftest(w *mygo.Window, loaded <-chan struct{}) {
 				os.Exit(1)
 			}
 		}
+		if why := framesStayIn(w, n); why != "" {
+			fmt.Println("通しでだめ:", why)
+			os.Exit(1)
+		}
 		fmt.Println("枠:", n, "枚")
 	}
 	// 人に見せる絵を、少し拡大して撮り直す（SHOT_WHEEL は、つまむ動きの量。-120 で約1.8倍）。確かめには使わない
@@ -217,6 +222,41 @@ await new Promise(r=>setTimeout(r,%d));removeEventListener("message",on);return 
 		return 0
 	}
 	return heard
+}
+
+// framesStayIn は、枠の中のアプリがわざと外へ出ようとしても（窓ごと別のページへ行く、新しい窓を開く、外向きのリンクを押す）、
+// キャンバスがそのまま残ることを見る（15番）。確かめ用アプリは "fixture-escape" と言われると、3通りで出ようとする。
+func framesStayIn(w *mygo.Window, n float64) string {
+	said, err := mygo.EvalAs[string](w.Page(), `
+window.__stay="here";const tried=[];const on=(e)=>{if(typeof e.data==="string"&&e.data.startsWith("fixture-escape-tried"))tried.push(e.data)};addEventListener("message",on);
+for(const f of document.querySelectorAll("iframe"))f.contentWindow?.postMessage("fixture-escape","*");
+await new Promise(r=>setTimeout(r,1500));removeEventListener("message",on);
+return JSON.stringify({tried:tried.length,first:tried[0]||"",frames:document.querySelectorAll("iframe").length,area:!!document.querySelector("textarea"),stay:window.__stay,at:location.pathname})`)
+	if err != nil {
+		return "枠が外へ出ようとしたあと、窓の画面が返事をしない: " + err.Error()
+	}
+	var got struct {
+		Tried  float64 `json:"tried"`
+		First  string  `json:"first"`
+		Frames float64 `json:"frames"`
+		Area   bool    `json:"area"`
+		Stay   string  `json:"stay"`
+		At     string  `json:"at"`
+	}
+	if err := json.Unmarshal([]byte(said), &got); err != nil {
+		return "枠が外へ出ようとしたあとの様子を読めない: " + said
+	}
+	if got.Tried < n {
+		return fmt.Sprintf("外へ出ようとした枠は %v枚のうち %v枚（確かめが成り立っていない）", n, got.Tried)
+	}
+	if got.Frames != n || !got.Area || got.Stay != "here" {
+		return "枠が外へ出ようとしたら、キャンバスが替わった: " + said
+	}
+	if alive := frameAlive(w, "fixture-edited", time.Second) + frameAlive(w, "fixture-alive", time.Second); alive < n {
+		return fmt.Sprintf("枠が外へ出ようとしたあと、動いている枠は %v枚のうち %v枚", n, alive)
+	}
+	fmt.Printf("守り: %v枚の枠が外へ出ようとしても、キャンバスは残った（%s）\n", n, got.First)
+	return ""
 }
 
 // frameShown は、「このファイルは、この指紋のコードで動いている」と名乗った枠の数を返す（映った、の証拠。15番）。
