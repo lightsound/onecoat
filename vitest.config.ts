@@ -11,6 +11,9 @@ export default defineConfig({
   server: { fs: { allow: [".."] } },
   test: {
     include: ["src/**/*.browser.test.tsx"],
+    // テストのファイルを、同時に動かさない。映すアプリ（checks/mirror-commands.ts）は1つを皆で使い、ファイルを直したり戻したりするので、
+    // 同時に動くと、あるテストが直したファイルを、別のテストが待っている間に元へ戻してしまう（2026-12-27、「直して保存すると画面が変わる」がときどき落ちた原因）
+    fileParallelism: false,
     browser: {
       enabled: true,
       headless: true,

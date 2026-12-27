@@ -55,3 +55,13 @@ test("戻せずに残した直しは「直した」のまま、残した印が�
   s = apply(s.runs, s.v, { is: "undone", id: "a" });
   expect(s.runs.get("a")?.run).toEqual({ id: "a", asked: "x", state: "undone", said: "y", screens: [] });
 });
+test("通ったが見た目を確かめられなかった頼みは、直したことにして、確かめられなかったと覚える。だめだった頼みには付けない", () => {
+  const go = (ok: boolean) =>
+    [
+      { is: "asked", id: "a", text: "x" },
+      { is: "answered", id: "a", said: "y", screens: [] },
+      { is: "checked", id: "a", ok, unlooked: true },
+    ].reduce<{ runs: Runs; v: number }>((s, e) => apply(s.runs, s.v, e as Event), { runs: new Map(), v: 0 });
+  expect(go(true).runs.get("a")?.run).toMatchObject({ state: "done", unlooked: true });
+  expect(go(false).runs.get("a")?.run.unlooked).toBeUndefined();
+});

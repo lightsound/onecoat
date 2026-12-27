@@ -43,3 +43,7 @@ test("戻せなかったとき（人が同じ所を書き直していた）、�
   show({ ...相談が2件.args, asks: [{ id: "x", asked: "角を丸く", state: "done", said: "直しました", screens: [], kept: true }] });
   await expect.element(page.getByText("戻していません。", { exact: false })).toBeVisible();
 });
+test("直したが見た目を確かめられなかったとき、そのことを出す", async () => {
+  show({ ...相談が2件.args, asks: [{ id: "x", asked: "角を丸く", state: "done", said: "直しました", screens: [], unlooked: true }] });
+  await expect.element(page.getByText("見た目は確かめられませんでした")).toBeVisible();
+});

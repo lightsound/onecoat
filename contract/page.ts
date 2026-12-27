@@ -9,6 +9,8 @@ export const Run = S.Struct({
   screens: S.Array(S.String),
   // 「戻す」を頼まれたが、人が同じ所を書き直していて、戻さずに残した
   kept: S.optional(S.Boolean),
+  // 直したが、見た目の確かめができなかった（確かめ用の窓が答えない、など）
+  unlooked: S.optional(S.Boolean),
 });
 export const Up = S.Union([
   S.Struct({ t: S.Literal("have"), v: S.Int }),

@@ -4,7 +4,8 @@ export type Runs = ReadonlyMap<string, { v: number; run: Run }>;
 export type Event =
   | { is: "asked"; id: string; text: string }
   | { is: "answered"; id: string; said: string; screens: readonly string[] }
-  | { is: "checked"; id: string; ok: boolean }
+  // unlooked は、通ったが、見た目の確かめはできなかった
+  | { is: "checked"; id: string; ok: boolean; unlooked?: boolean }
   | { is: "undone"; id: string }
   // 戻そうとしたが、人が同じ所を書き直していたので、何も変えずに残した
   | { is: "kept"; id: string };
@@ -19,7 +20,7 @@ export function step(run: Run | undefined, e: Event): Run | null {
       if (run?.state === "thinking") return { ...run, state: "checking", said: e.said, screens: e.screens };
       return run?.state === "checking" && run.said !== e.said ? { ...run, said: e.said, screens: e.screens } : null;
     case "checked":
-      return run?.state === "checking" ? { ...run, state: e.ok ? "done" : "failed" } : null;
+      return run?.state === "checking" ? { ...run, state: e.ok ? "done" : "failed", ...(e.ok && e.unlooked ? { unlooked: true } : {}) } : null;
     case "undone":
       return run && (run.state === "done" || !over(run)) ? { id: run.id, asked: run.asked, state: "undone", said: run.said, screens: run.screens } : null;
     case "kept":
