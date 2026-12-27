@@ -59,33 +59,49 @@ const main = Effect.gen(function* () {
   };
   /** コードからこの直しを取り除き、「戻した」と記録する。人が同じ所を書き直していて取り除けなければ、何も変えずに「残した」と記録する */
   const takeOut = (id: string) => {
-    happen({ is: fix?.edits.cancel(id) === "kept" ? "kept" : "undone", id });
+    // 直させた2回目の直しがあれば、そちらも見る（どちらか片方だけが、コードに入っている）
+    const states = Fix.editIds(id).map((e) => fix?.edits.cancel(e) ?? null);
+    happen({ is: states.includes("kept") ? "kept" : "undone", id });
   };
   // 前に落ちたときの途中の仕事は、戻したことにする。コードに入っていた直しも取り除く（「直した」と言う前だったので）
   for (const { run } of runs.values())
     if (run.state === "thinking" || run.state === "checking") {
-      fix?.edits.cancel(run.id);
+      for (const e of Fix.editIds(run.id)) fix?.edits.cancel(e);
       happen({ is: "undone", id: run.id });
     }
   type At = { readonly file: string; readonly line: number };
   const work = (id: string, text: string, at: At | undefined) =>
     Effect.gen(function* () {
-      const shown = fix && at ? Fix.show(fix.files, at.file, at.line) : undefined;
-      if (typeof shown === "string") return fail(id, shown);
-      if (fix && shown) fix.edits.begin(id, [shown.file]);
-      const a = yield* answer(text, shown);
-      // ここから先は待たない。書く、記録する、を続けて行う（途中で止められない）
-      const why = fix && shown ? Fix.write(fix.edits, id, shown, a.commands) : null;
-      if (why !== null) return fail(id, why);
-      happen({ is: "answered", id, said: a.said, screens: a.screens });
-      happen({ is: "checked", id, ok: true });
+      if (!fix || !at) {
+        // どこも指していない頼みは、まだコードを変えない（にせのAIの返事だけ）
+        const a = yield* answer(text);
+        happen({ is: "answered", id, said: a.said, screens: a.screens });
+        happen({ is: "checked", id, ok: true });
+        return;
+      }
+      const out = yield* Fix.attempt(
+        {
+          ...fix,
+          ai: (asked, shown, problem) => answer(asked, shown, problem),
+          // 書いたあとの確かめ（型、書き方、本物のブラウザ）は、まだつないでいない。今あるのは、書く前の「コードとして読めるか」だけ
+          check: () => Effect.succeed(null),
+          written: (a) => {
+            happen({ is: "answered", id, said: a.said, screens: a.screens });
+          },
+        },
+        id,
+        text,
+        at,
+      );
+      if (out.is === "done") {
+        if (out.noticed !== null) happen({ is: "answered", id, said: `${out.said}\n\n確かめで気づいたこと: ${out.noticed}`, screens: out.screens });
+        happen({ is: "checked", id, ok: true });
+        return;
+      }
+      // 直せなかった。コードは変わっていない
+      happen({ is: "answered", id, said: `直していません。${out.why}`, screens: [] });
+      happen({ is: "checked", id, ok: false });
     });
-  /** 直せなかった。コードは変わっていない */
-  const fail = (id: string, why: string) => {
-    fix?.edits.cancel(id);
-    happen({ is: "answered", id, said: `直していません。${why}`, screens: [] });
-    happen({ is: "checked", id, ok: false });
-  };
   const onPage = (page: number, m: Page.Up) => {
     switch (m.t) {
       case "have":

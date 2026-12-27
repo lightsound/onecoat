@@ -1,4 +1,5 @@
 // 1件の直しを、名札と短い命令（13番）でコードに当てる。書くのは門（edits）だけ。
+import { Effect } from "effect";
 import { elements } from "../../mirror/read.mjs";
 import { apply, parse } from "../rules/commands";
 import { label } from "../rules/tags";
@@ -33,3 +34,49 @@ export function write(edits: Edits, id: string, shown: Shown, answer: string): s
   const state = edits.apply(id, (_file, current) => mergeLines(current, shown.code, after));
   return state === "done" ? null : state === null ? "もう止められていた" : "直している間に、同じ所が変わっていた";
 }
+/** 確かめで見つかった問題。revert なら、戻してAIに直させる物（壊れる、型が合わない、決まり破り）。そうでなければ、戻さずに見せる物（崩れなど）。Q17の答え */
+export type Problem = { revert: boolean; why: string };
+export type Answer = { said: string; screens: readonly string[]; commands: string };
+export type Outcome = { is: "done"; said: string; screens: readonly string[]; noticed: string | null } | { is: "failed"; why: string };
+/** 直しの番号。1回目は頼みの番号そのまま。直させた2回目は、別の番号にする（同じ番号の直しは、1回しか始められないため） */
+export const editIds = (id: string): readonly [string, string] => [id, `${id}#2`];
+/**
+ * 1件の頼みを直す。書いたあとに確かめ、戻すべき問題なら、元に戻して、問題を伝えて1回だけ直させる。それでもだめなら、元のままにする（13番、Q17）。
+ * 命令が当てられなかったときも、同じく1回だけ直させる。written は、コードを書けたとき（確かめの前）に呼ぶ。
+ */
+export const attempt = <E, R>(
+  the: {
+    edits: Edits;
+    files: Files;
+    ai: (text: string, shown: Shown, problem: string | null) => Effect.Effect<Answer, E, R>;
+    check: (file: string) => Effect.Effect<Problem | null, E, R>;
+    written: (answer: Answer) => void;
+  },
+  id: string,
+  text: string,
+  at: { readonly file: string; readonly line: number },
+): Effect.Effect<Outcome, E, R> =>
+  Effect.gen(function* () {
+    let problem: string | null = null;
+    for (const editId of editIds(id)) {
+      // 毎回、最新のコードを読んで見せる
+      const shown = show(the.files, at.file, at.line);
+      if (typeof shown === "string") return { is: "failed", why: shown };
+      if (!the.edits.begin(editId, [shown.file])) return { is: "failed", why: "同じ頼みが、もう動いていた" };
+      const answer = yield* the.ai(text, shown, problem);
+      // ここから書き終わるまでは待たない（途中で止められない）
+      const why = write(the.edits, editId, shown, answer.commands);
+      if (why !== null) {
+        the.edits.cancel(editId);
+        problem = why;
+        continue;
+      }
+      the.written(answer);
+      const found = yield* the.check(shown.file);
+      if (!found?.revert) return { is: "done", said: answer.said, screens: answer.screens, noticed: found?.why ?? null };
+      // 人が同じ所を書き直していて戻せないときは、そのまま残して、問題だけ見せる
+      if (the.edits.cancel(editId) === "kept") return { is: "done", said: answer.said, screens: answer.screens, noticed: found.why };
+      problem = found.why;
+    }
+    return { is: "failed", why: problem ?? "直せなかった" };
+  });
