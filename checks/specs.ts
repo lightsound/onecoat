@@ -25,10 +25,10 @@ for (const f of new Glob("src/ui/screens/*/").scanSync({ cwd: root, onlyFiles: f
 // 動かない場所のテストと、箱の外のコード
 for (const f of new Glob("**/*.{ts,tsx,go}").scanSync(root)) {
   if (/^(node_modules|dist|build|reference|samples)\//.test(f) || !f.includes("/")) continue;
-  if (!/^(contract|core|src|stage|shell|checks)\//.test(f)) bad.push(`${f}: 箱の外にコードを置かない`);
+  if (!/^(contract|core|src|stage|shell|checks|mirror)\//.test(f)) bad.push(`${f}: 箱の外にコードを置かない`);
   if (
     /\.test\.tsx?$/.test(f) &&
-    !(/^src\/.*\.browser\.test\.tsx$/.test(f) || /^(core|stage|contract|checks|src\/(ui\/lib|app|data))\/.*(?<!browser)\.test\.ts$/.test(f))
+    !(/^src\/.*\.browser\.test\.tsx$/.test(f) || /^(core|stage|contract|checks|mirror|src\/(ui\/lib|app|data))\/.*(?<!browser)\.test\.ts$/.test(f))
   )
     bad.push(`${f}: ここのテストは動かない`);
 }
