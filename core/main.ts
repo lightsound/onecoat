@@ -26,9 +26,14 @@ const main = Effect.gen(function* () {
   const happen = (e: Event) => {
     const next = apply(runs, v, e);
     if (next.v === v) return false;
+    // 先に記録する。書けなかったら、起きなかったことにして、画面にも言わない（記録が正本。15番）
+    const run = next.runs.get(e.id);
+    const why = run ? store.save(next.v, run.run) : null;
+    if (why !== null) {
+      console.error("記録できない", e.is, e.id, why);
+      return false;
+    }
     ({ runs, v } = next);
-    const run = runs.get(e.id);
-    if (run) start(`save:${e.id}`, store.save(v, run.run));
     for (const [page, have] of pages) push(page, have);
     return true;
   };

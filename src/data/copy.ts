@@ -32,7 +32,8 @@ export class Copy {
           if (r.state === "undone" || r.state === "failed") this.outbox.delete(`undo ${r.id}`);
         }
         this.v = m.to;
-        this.changed(this.all());
+        // 「変わりなし」の返事では知らせない（知らせると、画面が同じ物を作り直す）
+        if (m.runs.length > 0) this.changed(this.all());
         return;
       case "live":
         return;
