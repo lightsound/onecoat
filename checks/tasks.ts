@@ -1,0 +1,45 @@
+// 確かめは全部ここ。1つの命令 `vp run check` で、変わった所だけを動かす
+const steps = {
+  contract: "bun checks/gen-go.ts --check",
+  bindings: "bun checks/bindings.ts --check",
+  specs: "bun checks/specs.ts",
+  style: "vp check",
+  "types:page": "tsc -p src",
+  "types:stage": "tsc -p stage",
+  "types:core": "effect-tsgo tsc -p core",
+  "test:core": "bun test ./core ./stage ./src/ui/lib ./src/app ./src/data ./contract",
+  "test:page": "vp test run",
+  "go:lint": "golangci-lint run --allow-parallel-runners ./shell/...",
+  "go:test": "go test -race -timeout 30s ./shell/...",
+  whole: "bun checks/whole.ts",
+};
+// Macでは、Goの道具が読むファイルをVite+が見張れないおそれがある（本人は知らせない）。Goに関わる確かめは、見る物を手で書く
+const go = { input: [{ auto: true as const }, "shell/**", "contract/**", "go.mod", "go.sum", ".golangci.yml"] };
+const usesGo = new Set(["go:lint", "go:test", "bindings", "contract", "test:core"]);
+// 窓を開く確かめは、Vite+の見張り役が付くとLinuxで窓が落ちる。見張らせず、見る物を全部手で書く
+const whole = {
+  input: [
+    "src/**",
+    "core/**",
+    "contract/**",
+    "shell/**",
+    "stage/**",
+    "checks/whole.ts",
+    "index.html",
+    "package.json",
+    "bun.lock",
+    "go.mod",
+    "go.sum",
+    "vite.config.ts",
+  ],
+  output: [],
+};
+export const tasks = {
+  ...Object.fromEntries(
+    Object.entries(steps).map(([k, command]) => [
+      k,
+      { command, cache: { untrackedEnv: ["CHROMIUM", "DISPLAY", "GOFLAGS"], ...(usesGo.has(k) ? go : {}), ...(k === "whole" ? whole : {}) } },
+    ]),
+  ),
+  check: { command: "echo ok", cache: false as const, dependsOn: Object.keys(steps) },
+};

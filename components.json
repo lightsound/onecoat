@@ -1,0 +1,4 @@
+{
+  "aliases": { "ui": "./src/ui/parts" },
+  "tailwind": { "css": "src/ui/design/theme.css" }
+}

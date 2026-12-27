@@ -1,0 +1,19 @@
+version: "2"
+linters:
+  enable: [errcheck, govet, staticcheck, unused, ineffassign, gochecksumtype, exhaustive, bodyclose, errorlint, copyloopvar, depguard]
+  settings:
+    depguard:
+      rules:
+        carry:
+          files: ["**/shell/carry/**"]
+          deny:
+            - { pkg: "github.com/egoist/mygo", desc: "運ぶ所は窓を知らない" }
+            - { pkg: "os/exec", desc: "本体を起こすのは main" }
+        pixels:
+          files: ["**/shell/pixels/**"]
+          deny:
+            - { pkg: "github.com/egoist/mygo", desc: "画像の計算は窓を知らない" }
+            - { pkg: "net/http", desc: "画像の計算は通信しない" }
+            - { pkg: "os", desc: "画像の計算はファイルを読まない" }
+formatters:
+  enable: [gofmt]
