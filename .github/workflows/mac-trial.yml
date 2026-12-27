@@ -37,7 +37,7 @@ jobs:
             export PATH="${root}/bin:${PATH}"
           fi
           go version
-          go build -o "${RUNNER_TEMP}/onecoat-try" ./shell
+          go build -tags selftest -o "${RUNNER_TEMP}/onecoat-try" ./shell
       - name: 試しを動かす
         run: |
           echo "::notice title=mac::$(sw_vers -productVersion) $(uname -m) $(sysctl -n machdep.cpu.brand_string)"
