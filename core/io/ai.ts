@@ -10,7 +10,7 @@ function commands(text: string, shown: Shown): string {
   return m && hit ? `FILE ${shown.file}\nSET ${hit.slice(0, hit.indexOf("|"))} \`${m[1]}\` => \`${m[2]}\`` : "";
 }
 /** にせのAI。本物では claude -p を子プロセスで動かす。shown があれば、短い命令も返す */
-export const answer = (text: string, shown?: Shown) =>
+export const answer = (text: string, shown?: Shown, _problem: string | null = null) =>
   Effect.succeed({
     // 指した所があるときは、本当に変えるファイルの名前を言う。無いときは、見本の文
     said: shown

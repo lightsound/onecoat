@@ -15,7 +15,9 @@ export function step(run: Run | undefined, e: Event): Run | null {
     case "asked":
       return run ? null : { id: e.id, asked: e.text, state: "thinking", said: "", screens: [] };
     case "answered":
-      return run?.state === "thinking" ? { ...run, state: "checking", said: e.said, screens: e.screens } : null;
+      // 確認中にもう一度届くのは、直させたあとの新しい返事か、確かめで気づいたことを足した文
+      if (run?.state === "thinking") return { ...run, state: "checking", said: e.said, screens: e.screens };
+      return run?.state === "checking" && run.said !== e.said ? { ...run, said: e.said, screens: e.screens } : null;
     case "checked":
       return run?.state === "checking" ? { ...run, state: e.ok ? "done" : "failed" } : null;
     case "undone":
