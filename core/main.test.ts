@@ -89,17 +89,22 @@ test("止めると、動いている仕事が止まり、戻したことにな�
   expect(await p.exited).toBe(0);
 }, 10_000);
 /** 本体を、映すアプリ（1ファイルだけの見本）つきで起こし、頼みを順に送る。画面に届いた状態と、そのときのファイルの中身を返す */
+/** code が null なら、見本アプリ（samples/tournament）の写しを映す。直すファイルは、大会の表の画面 */
 async function withMirror(
-  code: string,
+  code: string | null,
   script: (say: (m: unknown) => Promise<void>, file: string, state: (id: string) => string | undefined) => Promise<boolean>,
 ) {
-  const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } = await import("node:fs");
+  const { cpSync, symlinkSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const dir = mkdtempSync(join(tmpdir(), "onecoat-main-"));
-  mkdirSync(join(dir, "app/src"), { recursive: true });
-  const file = join(dir, "app/src/Card.tsx");
-  writeFileSync(file, code);
+  const repo = Bun.fileURLToPath(new URL("..", import.meta.url));
+  if (code === null) {
+    cpSync(join(repo, "samples/tournament"), join(dir, "app"), { recursive: true });
+    symlinkSync(join(repo, "node_modules"), join(dir, "app/node_modules"));
+  } else mkdirSync(join(dir, "app/src"), { recursive: true });
+  const file = join(dir, code === null ? "app/src/ui/screens/Tournament/Tournament.tsx" : "app/src/Card.tsx");
+  if (code !== null) writeFileSync(file, code);
   const p = Bun.spawn(["bun", Bun.fileURLToPath(new URL("./main.ts", import.meta.url)), join(dir, "store.db")], {
     stdin: "pipe",
     stdout: "pipe",
@@ -210,3 +215,26 @@ test("人がすぐ隣の行を書き直していたら、戻さずに残し、�
   expect(r.code).toBe(CARD.replace("rounded-sm", "rounded-lg").replace("<p>3</p>", "<p>三</p>"));
   expect(r.left).toEqual([]);
 }, 10_000);
+test("見本アプリで: 型が合わなくなる直しは、元に戻して1回直させ、それでもだめなら「直していない」と理由を言う。通る直しは、そのまま入る", async () => {
+  const { readFileSync } = await import("node:fs");
+  const at = { file: "src/ui/screens/Tournament/Tournament.tsx", line: 37 };
+  let step = 0;
+  let first = "";
+  const r = await withMirror(null, async (say, file, state) => {
+    if (step === 0) {
+      step = 1;
+      first = readFileSync(file, "utf8");
+      // 部品に無い名前の値を渡す形にする（型が合わない）
+      await say({ t: "ask", id: "bad", text: "「onClose=」を「onClos=」に", at });
+    } else if (step === 1 && state("bad") === "failed") {
+      step = 2;
+      expect(readFileSync(file, "utf8")).toBe(first);
+      await say({ t: "ask", id: "good", text: "「gap-x-3」を「gap-x-4」に", at: { ...at, line: 14 } });
+    } else if (step === 2 && state("good") === "done") return true;
+    return false;
+  });
+  expect(r.said.get("bad")).toStartWith("直していません。");
+  expect(r.said.get("bad")).toContain("Tournament.tsx: typescript(TS");
+  expect(r.code).toBe(first.replace("gap-x-3", "gap-x-4"));
+  expect(r.left).toEqual([]);
+}, 60_000);

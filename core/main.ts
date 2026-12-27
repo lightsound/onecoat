@@ -7,6 +7,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { answer } from "./io/ai";
+import { targetCheck } from "./io/check";
 import { diskFiles, tmpPlace } from "./io/disk";
 import { Edits } from "./io/edits";
 import * as Fix from "./io/fix";
@@ -28,7 +29,7 @@ function openEdits() {
   // 一時ファイルは、Onecoatの自分の置き場（記録のファイルの隣）。相手のリポジトリが別のディスクのときだけ、その隣の隠しフォルダー（Q29の答え）
   const own = process.env["ONECOAT_TMP"] ?? (storeFile === ":memory:" ? mkdtempSync(join(tmpdir(), "onecoat-tmp-")) : join(dirname(storeFile), "tmp"));
   const files = diskFiles(mirror, tmpPlace(own, mirror));
-  return { files, edits: new Edits(new Database(storeFile), files, mergeLines) };
+  return { files, edits: new Edits(new Database(storeFile), files, mergeLines), check: targetCheck(mirror) };
 }
 const main = Effect.gen(function* () {
   // 起こすと、まず片づける。途中だった直しは、ここで元に戻る（15番）
@@ -91,10 +92,13 @@ const main = Effect.gen(function* () {
       }
       const out = yield* Fix.attempt(
         {
-          ...fix,
-          ai: (asked, shown, problem) => answer(asked, shown, problem),
-          // 書いたあとの確かめ（型、書き方、本物のブラウザ）は、まだつないでいない。今あるのは、書く前の「コードとして読めるか」だけ
-          check: () => Effect.succeed(null),
+          edits: fix.edits,
+          files: fix.files,
+          // AIが考えている間に、直す前の確かめの結果を取っておく（元からある問題を、この直しのせいにしないため）
+          ai: (asked, shown, problem) =>
+            Effect.all([answer(asked, shown, problem), problem === null ? fix.check.before : Effect.void], { concurrency: 2 }).pipe(Effect.map(([a]) => a)),
+          // 書いたあと、相手のアプリ自身の確かめ（型と書き方の決まり）を動かす。本物のブラウザで開く確かめは、まだ無い
+          check: () => fix.check.after(),
           written: (a) => {
             wrote.set(id, at.file);
             tellCode(id);
