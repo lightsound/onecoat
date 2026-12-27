@@ -8,6 +8,7 @@
 // 相手の .env のファイルと、親から来た VITE_ の値は渡さない（本番の値が画面に入らないように。10番）。
 import { evidence } from "./evidence.mjs";
 import { marks } from "./marks.mjs";
+import { look } from "./look.mjs";
 import { point } from "./point.mjs";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -145,7 +146,7 @@ const server = await createServer({
   clearScreen: false,
   logLevel: "warn",
   // 指紋は、印を足す前の、ファイルそのままの中身から取る（先に並べた物が先に動く）
-  plugins: [guard(secret), ...evidence(root), marks(root), point()],
+  plugins: [guard(secret), ...evidence(root), marks(root), point(), look()],
   server: { host: "127.0.0.1", port: 0, cors: false, open: false },
 }).catch((e) => fail(`Vite+ を起こせない: ${e?.message ?? e}`));
 await server.listen();
