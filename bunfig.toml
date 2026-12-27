@@ -1,0 +1,3 @@
+# Bunが部品を入れる直前に、番人（checks/guard.ts）を呼ぶ。mainの控えに無い物は入れさせない
+[install.security]
+scanner = "./checks/guard.ts"
