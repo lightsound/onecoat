@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image/png"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -25,15 +26,23 @@ for(let i=0;i<200;i++){const a=[...document.querySelectorAll("article")];if(a.le
 return "開き直すと消える "+document.body.innerText;`
 
 // selftest は、本物の窓で頼み、返事、「戻す」、開き直しを1回通す。だめなら終了コード1。
-func selftest(w *mygo.Window) {
+// 読み込みの途中で画面に聞くと、Macでは「答える前にページが移った」で落ちる。読み込みが終わるのを待ってから聞く。
+func selftest(w *mygo.Window, loaded <-chan struct{}) {
 	for _, js := range []string{ask, again} {
-		time.Sleep(500 * time.Millisecond)
+		if !waitLoaded(w, loaded) {
+			fmt.Println("通しでだめ: 画面の読み込みが終わらない")
+			os.Exit(1)
+		}
 		v, err := mygo.EvalAs[string](w.Page(), js)
 		if err != nil || v != "ok" {
 			fmt.Println("通しでだめ:", v, err)
 			os.Exit(1)
 		}
 		w.Page().Reload()
+	}
+	if !waitLoaded(w, loaded) {
+		fmt.Println("通しでだめ: 開き直した画面の読み込みが終わらない")
+		os.Exit(1)
 	}
 	// 窓の絵を撮り、キャンバスに画面の四角が出ているかを見る（画面のテストは通るのに、本物の窓では真っ黒だったことがある）
 	time.Sleep(time.Second)
@@ -60,6 +69,21 @@ func selftest(w *mygo.Window) {
 	}
 	fmt.Println("通しOK")
 	mygo.App.Quit()
+}
+
+// waitLoaded は、Onecoatの画面（空のページではない物）の読み込みが終わるのを待つ。20秒で諦める。
+func waitLoaded(w *mygo.Window, loaded <-chan struct{}) bool {
+	limit := time.After(20 * time.Second)
+	for {
+		select {
+		case <-loaded:
+			if u := w.Page().URL(); u != "" && !strings.HasPrefix(u, "about:") {
+				return true
+			}
+		case <-limit:
+			return false
+		}
+	}
 }
 
 // canvasShows は、撮った絵の中で、最初の画面の四角（明るい）と、そのすぐ左上の背景（暗い）が見分けられるかを見る。

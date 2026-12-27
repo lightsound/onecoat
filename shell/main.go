@@ -91,11 +91,14 @@ func main() {
 		// 1枚が固まってもほかを守る仕組みを、最初の移動の前に入れる（Macだけ。効くかは shell/trial.go の試しで見る）
 		w := mygo.NewWindow(mygo.WindowOptions{Width: 1200, Height: 800})
 		fmt.Println("サイト分離:", siteIsolation(w.Page().NativeHandle()))
+		if os.Getenv("SELFTEST") != "" {
+			// 読み込みが終わった知らせを、最初の移動の前から聞いておく
+			loaded := make(chan struct{}, 16)
+			w.Page().OnDidFinishLoad(func() { loaded <- struct{}{} })
+			go selftest(w, loaded)
+		}
 		if err := w.Page().LoadURL("/"); err != nil {
 			log.Fatal(err)
-		}
-		if os.Getenv("SELFTEST") != "" {
-			go selftest(w)
 		}
 	})
 	if err := mygo.App.Run(); err != nil {
