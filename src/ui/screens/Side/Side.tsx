@@ -3,15 +3,18 @@ import { createSignal, Show } from "solid-js";
 import { Button } from "../../parts/Button";
 import { FileTree } from "../../parts/FileTree";
 import { Field } from "../../parts/Field";
+import { Hint } from "../../parts/Hint";
 import { LongList } from "../../parts/LongList";
 import { AskCard } from "../../parts/AskCard";
 import { TabName } from "../../parts/TabName";
-import type { Ask, FileNode } from "../../types";
+import type { Ask, FileNode, Target } from "../../types";
 import { text } from "./Side.text";
 export default function Side(props: {
   lang: "ja" | "en";
   asks: readonly Ask[];
   files: readonly FileNode[];
+  /** 指している所。あれば、次の頼みはその所への頼みになる */
+  target?: Target | null;
   onAsk: (text: string) => void;
   onUndo: (id: string) => void;
   onLink: (href: string) => void;
@@ -36,9 +39,13 @@ export default function Side(props: {
               <Show when={a.state === "done"}>
                 <Button onClick={() => props.onUndo(a.id)}>{t().undo}</Button>
               </Show>
+              <Show when={a.kept}>
+                <Hint tone="alert">{t().kept}</Hint>
+              </Show>
             </AskCard>
           )}
         </LongList>
+        <Show when={props.target}>{(at) => <Hint>{t().target(at().file, at().line)}</Hint>}</Show>
         <form
           class="flex items-end gap-2"
           onSubmit={(e) => {

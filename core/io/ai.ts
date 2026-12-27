@@ -12,7 +12,10 @@ function commands(text: string, shown: Shown): string {
 /** にせのAI。本物では claude -p を子プロセスで動かす。shown があれば、短い命令も返す */
 export const answer = (text: string, shown?: Shown) =>
   Effect.succeed({
-    said: `**${text}** を直しました。\n\n- 変えた部品: \`Button\`\n- 使っている画面: 3枚`,
+    // 指した所があるときは、本当に変えるファイルの名前を言う。無いときは、見本の文
+    said: shown
+      ? `**${text}** を直しました。\n\n- 変えたファイル: \`${shown.file}\``
+      : `**${text}** を直しました。\n\n- 変えた部品: \`Button\`\n- 使っている画面: 3枚`,
     screens: ["Bracket"],
     commands: shown ? commands(text, shown) : "",
   }).pipe(

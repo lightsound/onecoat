@@ -32,8 +32,8 @@ export const readRuns = () =>
     },
     (r) => r,
   );
-export const writeAsk = (text: string) => {
-  copy.ask(text);
+export const writeAsk = (text: string, at?: { file: string; line: number }) => {
+  copy.ask(text, at);
 };
 export const writeUndo = (id: string) => {
   copy.undo(id);

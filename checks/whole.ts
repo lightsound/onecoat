@@ -24,6 +24,7 @@ const go = (cmd: string[], env: Record<string, string> = {}) => {
           l.startsWith("使い回し") ||
           l.startsWith("枠") ||
           l.startsWith("止める") ||
+          l.startsWith("指す") ||
           l.startsWith("状態"),
       );
     if (told.length > 0) console.log(told.join("\n"));

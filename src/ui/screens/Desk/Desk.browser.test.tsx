@@ -3,6 +3,9 @@ import { expect, test, vi } from "vitest";
 import { commands } from "vitest/browser";
 import { text } from "./Desk.text";
 import "../../design/theme.css";
+import { writePoint, type Pointed } from "../../../data/point";
+import Side from "../Side/Side";
+import { createSignal } from "solid-js";
 import Desk from "./Desk";
 test("キャンバスに画面の四角が出る", async () => {
   const el = document.createElement("div");
@@ -124,4 +127,65 @@ test("映した画面の中のリンクで、キャンバスは別のページ�
   expect(document.querySelector("canvas")).not.toBeNull();
   expect(desk.frames()).toHaveLength(3);
   desk.stop();
+}, 60_000);
+test("映した画面の1か所を押すと、そこに印が付き、次の頼みはその所への頼みになる", async () => {
+  const up = await commands.mirrorUp();
+  const el = document.createElement("div");
+  document.body.replaceChildren(el);
+  const alive = hear((said) => said === "fixture-alive");
+  const asked: { text: string; at: Pointed | null }[] = [];
+  // 作業机のページ（src/app/pages/Desk.tsx）と同じつなぎ方
+  const [pointed, setPointed] = createSignal<Pointed | null>(null);
+  const stop = render(
+    () => (
+      <Desk
+        lang="ja"
+        canvasName="c"
+        cells={three}
+        frameOf={(slot) => `http://f${slot}-${up.secret}.localhost:${up.port}/`}
+        onPoint={(hit) => void writePoint(hit).then(setPointed)}
+        side={
+          <Side
+            lang="ja"
+            asks={[]}
+            files={[]}
+            target={pointed()}
+            onAsk={(text) => asked.push({ text, at: pointed() })}
+            onUndo={() => {}}
+            onLink={() => {}}
+            onPick={() => {}}
+          />
+        }
+      />
+    ),
+    el,
+  );
+  await expect.poll(() => alive.count(), { timeout: 30_000 }).toBe(3);
+  alive.stop();
+  // 枠の中で印を付けたという答え（指した所のコードの場所つき）を聞く
+  const marked: unknown[] = [];
+  const on = (e: MessageEvent<{ t?: string; at?: unknown } | null>) => {
+    if (e.data && typeof e.data === "object" && e.data.t === "pointed") marked.push(e.data.at);
+  };
+  addEventListener("message", on);
+  // 1枚目の枠の上を、要素に当たるまで少しずつ場所を変えて押す（枠は5分の1に縮んでいる）
+  const board = document.querySelector("canvas")!;
+  const box = board.getBoundingClientRect();
+  for (let y = 44; y < 120 && !pointed(); y += 4) {
+    board.dispatchEvent(new MouseEvent("click", { clientX: box.left + 60, clientY: box.top + y, bubbles: true }));
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  removeEventListener("message", on);
+  expect(pointed()?.file).toMatch(/^src\/.+\.tsx$/);
+  expect(marked.at(-1)).toMatch(/^src\/.+\.tsx:\d+:\d+$/);
+  // 横の画面に、指している所が出る。頼むと、その所が付く
+  await expect.poll(() => document.body.textContent).toContain(`指している所: ${pointed()?.file} の ${pointed()?.line}行目`);
+  const field = document.querySelector("textarea")!;
+  field.value = "角を丸く";
+  field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 50));
+  field.form?.requestSubmit();
+  expect(asked).toEqual([{ text: "角を丸く", at: pointed() }]);
+  expect(asked[0]?.at?.line).toBeGreaterThan(0);
+  stop();
 }, 60_000);
