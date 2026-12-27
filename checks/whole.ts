@@ -33,6 +33,7 @@ go([...window, root + "build/shell"], {
   STORE: join(tmp, "store.db"),
   SELFTEST: "1",
   MIRROR: app,
+  MIRROR_TALK: "1",
   SELFTEST_EDIT: join(app, "src", "main.tsx"),
   MIRROR_HOST: root + "mirror/host.mjs",
   SELFTEST_FRAMES: "fixture",

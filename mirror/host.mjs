@@ -51,10 +51,18 @@ function guard(secret) {
       });
       // 知らない相手のつなぎ（直した知らせの道）は、Viteに渡す前に切る
       server.httpServer?.prependListener("upgrade", (q, socket) => {
-        if (!knows(q)) socket.destroy();
+        const ok = knows(q);
+        talk(`つなぎ: 名前 ${String(q.headers.host).split("-")[0]} 通す ${ok} 出どころ ${q.headers.origin ? "あり" : "なし"} 合言葉 ${String(q.url).includes("token=")}`);
+        if (!ok) socket.destroy();
       });
+      server.watcher.on("change", (f) => talk(`変わった: ${path.basename(f)} つないでいる相手 ${server.ws.clients.size}`));
     },
   };
+}
+
+/** 調べるときだけ（MIRROR_TALK=1）、つなぎと変化を1行ずつ出す。秘密の名前は出さない */
+function talk(line) {
+  if (process.env.MIRROR_TALK === "1") console.error("[mirror] " + line);
 }
 
 /** 大文字や、%で書き換えた形でも見逃さない */
