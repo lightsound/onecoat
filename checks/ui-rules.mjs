@@ -237,29 +237,6 @@ const tags = {
   },
 };
 
-// ---- maybe-logic: 止めずに知らせるだけ: 業務の計算らしいもの
-
-const maybeLogic = {
-  create(c) {
-    const hint = (n, what) => c.report({ node: n, message: `業務の計算かもしれない: ${what}。料金、割引、期限、権限の判定なら app/ へ移す。` });
-    let inSize = 0; // 大きさを書く属性の中にいる間は、1以上
-    return {
-      JSXAttribute(n) {
-        if (SIZE_ATTRS.includes(n.name.name)) inSize++;
-      },
-      "JSXAttribute:exit"(n) {
-        if (SIZE_ATTRS.includes(n.name.name)) inSize--;
-      },
-      BinaryExpression(n) {
-        if (inSize) return;
-        if (["*", "/", "%"].includes(n.operator)) hint(n, `「${n.operator}」の計算`);
-        // 0や1との比べ（あるか、無いか）は知らせない
-        if (COMPARE.includes(n.operator) && !isZeroOrOne(n.right) && !isZeroOrOne(n.left)) hint(n, "大小の比べ");
-      },
-    };
-  },
-};
-
 // ---- no-markup: app/ 用: 処理だけの場所にHTMLや見た目を書かない
 
 const noMarkup = {
@@ -322,7 +299,8 @@ const noUi = {
 
 // ---- place: 3つ以外の場所、.js、data/ や lib/ の .tsx を止める
 
-const PLACES = /^(ui\/(screens|parts|lib|text)\/|ui\/(types|samples)\.ts$|app\/|data\/|main\.tsx$|[\w-]+\.d\.ts$)/;
+// ui/design/ は、アイコンとフォントの名前と種類の対応（23番。icons.ts など）。.ts だけ
+const PLACES = /^(ui\/(screens|parts|lib|text)\/|ui\/design\/[\w-]+\.ts$|ui\/(types|samples)\.ts$|app\/|data\/|main\.tsx$|[\w-]+\.d\.ts$)/;
 
 const place = {
   create(c) {
@@ -346,7 +324,8 @@ const place = {
 const noModuleState = {
   create(c) {
     return {
-      "Program > VariableDeclaration"(n) {
+      // export let のように、export が付いていても同じ
+      "Program > VariableDeclaration, Program > ExportNamedDeclaration > VariableDeclaration"(n) {
         if (n.kind !== "const") c.report({ node: n, message: "ファイルの一番外に、変わる値を置かない。" });
       },
     };
@@ -417,14 +396,14 @@ const calc = {
   },
 };
 
-// ---- no-words: 画面に出る文を app/ に書かない（日本語の文字だけ見る）
+// ---- no-words: 画面に出る文を app/ や data/ に書かない（日本語の文字だけ見る）
 
 const noWords = {
   create(c) {
     const check = (n, text) => {
       // ひらがな、カタカナ、漢字
       if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(text)) {
-        c.report({ node: n, message: "画面に出す文を app/ に書かない。理由の名前を渡し、文は画面の .text.ts に置く。" });
+        c.report({ node: n, message: "画面に出す文を app/ や data/ に書かない。理由の名前を渡し、文は画面の .text.ts に置く。" });
       }
     };
     return {
@@ -447,7 +426,6 @@ const plugin = {
     globals,
     clock,
     tags,
-    "maybe-logic": maybeLogic,
     "no-markup": noMarkup,
     "no-io": noIo,
     "no-ui": noUi,

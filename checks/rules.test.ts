@@ -245,20 +245,6 @@ const cases: Case[] = [
     code: `export const A = (p: { on: () => void }) => <button type="button" onClick={p.on}>x</button>;`,
   },
 
-  // ---- ui-only/maybe-logic: 業務の計算らしい物を知らせる（今の設定では使っていない）
-  { rule: "ui-only/maybe-logic", title: "かけ算", file: screen, code: `export const a = (p: { n: number }) => p.n * 2;`, stops: ["「*」の計算"] },
-  { rule: "ui-only/maybe-logic", title: "割り算", file: screen, code: `export const a = (p: { n: number }) => p.n / 2;`, stops: ["「/」の計算"] },
-  { rule: "ui-only/maybe-logic", title: "余り", file: screen, code: `export const a = (p: { n: number }) => p.n % 2;`, stops: ["「%」の計算"] },
-  { rule: "ui-only/maybe-logic", title: "大小の比べ", file: screen, code: `export const a = (p: { n: number }) => p.n > 5;`, stops: ["大小の比べ"] },
-  { rule: "ui-only/maybe-logic", title: "0や1との比べ", file: screen, code: `export const a = (p: { n: number }) => [p.n > 0, p.n >= 1, 0 < p.n, 1 <= p.n];` },
-  { rule: "ui-only/maybe-logic", title: "足し算", file: screen, code: `export const a = (p: { n: number }) => p.n + 2;` },
-  {
-    rule: "ui-only/maybe-logic",
-    title: "style と大きさの中",
-    file: part,
-    code: `export const A = (p: { n: number }) => <svg width={p.n * 2} style={{ height: p.n / 2 + "px" }} />;`,
-  },
-
   // ---- ui-only/no-markup: app/ にHTMLや見た目を書かない
   { rule: "ui-only/no-markup", title: "HTMLのタグ", file: app, code: `export const A = () => <div />;`, stops: ["<div>"] },
   {
@@ -333,6 +319,9 @@ const cases: Case[] = [
   { rule: "ui-only/place", title: "部品", file: part, code: `export const x = 1;` },
   { rule: "ui-only/place", title: "ui/lib/", file: "src/ui/lib/x.ts", code: `export const x = 1;` },
   { rule: "ui-only/place", title: "ui/text/", file: "src/ui/text/x.ts", code: `export const x = 1;` },
+  { rule: "ui-only/place", title: "ui/design/ の .ts（アイコンの名前と絵の対応）", file: "src/ui/design/icons.ts", code: `export const x = 1;` },
+  { rule: "ui-only/place", title: "ui/design/ の .tsx", file: "src/ui/design/Icon.tsx", code: `export const x = 1;`, stops: ["この場所は使わない"] },
+  { rule: "ui-only/place", title: "ui/design/ の下のフォルダー", file: "src/ui/design/more/x.ts", code: `export const x = 1;`, stops: ["この場所は使わない"] },
   { rule: "ui-only/place", title: "ui/types.ts", file: "src/ui/types.ts", code: `export const x = 1;` },
   { rule: "ui-only/place", title: "ui/samples.ts", file: "src/ui/samples.ts", code: `export const x = 1;` },
   { rule: "ui-only/place", title: "app/", file: "src/app/x.ts", code: `export const x = 1;` },
@@ -344,6 +333,14 @@ const cases: Case[] = [
   // ---- ui-only/no-module-state: ファイルの一番外に、変わる値を置かない
   { rule: "ui-only/no-module-state", title: "一番外の let", file: screen, code: `let n = 0;\nexport const up = () => ++n;`, stops: ["変わる値を置かない"] },
   { rule: "ui-only/no-module-state", title: "一番外の var", file: screen, code: `var n = 0;\nexport const up = () => ++n;`, stops: ["変わる値を置かない"] },
+  {
+    rule: "ui-only/no-module-state",
+    title: "一番外の export let",
+    file: screen,
+    code: `export let n = 0;\nexport const up = () => ++n;`,
+    stops: ["変わる値を置かない"],
+  },
+  { rule: "ui-only/no-module-state", title: "一番外の export const", file: screen, code: `export const n = 0;` },
   { rule: "ui-only/no-module-state", title: "一番外の const", file: screen, code: `const n = 0;\nexport const get = () => n;` },
   { rule: "ui-only/no-module-state", title: "関数の中の let", file: screen, code: `export const up = () => { let n = 0; n += 1; return n; };` },
 
@@ -426,7 +423,13 @@ const cases: Case[] = [
   // ---- ui-only/no-words: 画面に出る文を app/ や data/ に書かない
   { rule: "ui-only/no-words", title: "ひらがな", file: "src/app/x.ts", code: `export const m = "ありません";`, stops: ["画面に出す文"] },
   { rule: "ui-only/no-words", title: "カタカナ", file: "src/app/x.ts", code: `export const m = "エラー";`, stops: ["画面に出す文"] },
-  { rule: "ui-only/no-words", title: "漢字", file: data, code: `export const m = "失敗";`, stops: ["画面に出す文"] },
+  {
+    rule: "ui-only/no-words",
+    title: "漢字（data/ でも、文は data/ の名前を言う）",
+    file: data,
+    code: `export const m = "失敗";`,
+    stops: ["app/ や data/ に書かない"],
+  },
   { rule: "ui-only/no-words", title: "` の文字の中", file: "src/app/x.ts", code: "export const m = (n: number) => `${n}件あります`;", stops: ["画面に出す文"] },
   { rule: "ui-only/no-words", title: "理由の名前", file: "src/app/x.ts", code: 'export const m = (n: number) => [`not-found-${n}`, "too-long", 3];' },
   { rule: "ui-only/no-words", title: "日本語の注釈", file: "src/app/x.ts", code: `// 理由の名前だけを渡す\nexport const m = "too-long";` },
