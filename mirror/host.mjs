@@ -90,7 +90,12 @@ function relayHot(server) {
       r.write(`data: ${JSON.stringify({ type: "full-reload", path: "*" })}\n\n`);
     }
     ears.add(r);
-    q.on("close", () => ears.delete(r));
+    const who = String(q.headers.host).split("-")[0];
+    talk(`道がつながった: ${who} 聞いている枠 ${ears.size}`);
+    q.on("close", () => {
+      ears.delete(r);
+      talk(`道が切れた: ${who} 聞いている枠 ${ears.size}`);
+    });
   });
   const also = (hot) => {
     if (!hot || hot.onecoat) return;

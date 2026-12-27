@@ -18,7 +18,16 @@ function start(): Promise<Live> {
   fs.cpSync(path.join(root, "mirror", "fixture"), app, { recursive: true });
   fs.symlinkSync(path.join(root, "node_modules"), path.join(app, "node_modules"));
   const file = path.join(app, "src", "main.tsx");
-  const child = spawn("node", [path.join(root, "mirror", "host.mjs"), app, path.join(dir, "cache")], { stdio: ["pipe", "pipe", "ignore"] });
+  const child = spawn("node", [path.join(root, "mirror", "host.mjs"), app, path.join(dir, "cache")], {
+    stdio: ["pipe", "pipe", "pipe"],
+    env: { ...process.env, MIRROR_TALK: "1" },
+  });
+  // 起こす役の「変わった」「知らせ」の行を、テストの記録に出す（遅い機械で、直したのに画面が変わらないときに、どこで止まったかを見るため）
+  child.stderr?.setEncoding("utf8");
+  child.stderr?.on("data", (d: string) => {
+    for (const l of d.split("\n"))
+      if (l.startsWith("[mirror] 変わった") || l.startsWith("[mirror] 知らせ") || l.startsWith("[mirror] 聞き逃した")) console.error(l);
+  });
   // テストの親が終わったら、起こした物も片づける（入力が閉じると、起こす役は自分で止まる）
   process.once("exit", () => {
     child.kill();
@@ -38,7 +47,7 @@ function start(): Promise<Live> {
     child.once("exit", (code) => fail(new Error(`映すアプリを起こす役が止まった（${code}）`)));
     // 起こした物が残っていても、テストの親は終われるようにする（親が終わると入力が閉じ、起こす役は自分で止まる）
     child.unref();
-    for (const pipe of [child.stdin, child.stdout]) (pipe as unknown as { unref?: () => void } | null)?.unref?.();
+    for (const pipe of [child.stdin, child.stdout, child.stderr]) (pipe as unknown as { unref?: () => void } | null)?.unref?.();
   });
 }
 
@@ -60,6 +69,7 @@ export async function mirrorUp(): Promise<MirrorUp> {
   state.live ??= start();
   const live = await state.live;
   if (fs.readFileSync(live.file, "utf8") !== live.first) {
+    console.error("[mirror-commands] 元に戻した");
     fs.writeFileSync(live.file, live.first);
     // 起こす役が元のコードを出すようになるまで待つ。待たずに次の画面を開くと、古いコードを受け取った枠が、
     // 「変わった」の知らせを聞き逃して古いままになることがある（GitHubが貸すMacで、3枚のうち2枚がそうなった）
@@ -75,5 +85,6 @@ export async function mirrorEdit(): Promise<boolean> {
   const code = fs.readFileSync(live.file, "utf8");
   if (!code.includes("fixture-alive")) return false;
   fs.writeFileSync(live.file, code.replace("fixture-alive", "fixture-edited"));
+  console.error("[mirror-commands] 直して保存した");
   return true;
 }
