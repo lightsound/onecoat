@@ -12,6 +12,8 @@ export function Part() {
       <details id="open">
         <summary>more</summary>
       </details>
+      {/* 見た目の確かめ用。下の「出さない」を「出す」に書き換えると、画面全体にかぶさって、ボタンが押せなくなる */}
+      <i id="veil" style="position:fixed;inset:0;display:none" />
     </div>
   );
 }

@@ -42,10 +42,10 @@ test("枠が古いコードのままなら、今の指紋を伝えると、そ�
   const frames = [...document.querySelectorAll("iframe")];
   const loads = { n: 0 };
   for (const f of frames) f.addEventListener("load", () => loads.n++);
-  // 前のテストが直したファイルを元に戻した知らせが、遅れて届くことがある。1.5秒のあいだ読み直しが無くなるまで待つ
+  // 前のテストが直したファイルを元に戻した知らせが、遅れて届くことがある。3秒のあいだ読み直しが無くなるまで待つ
   for (let had = -1; had !== loads.n;) {
     had = loads.n;
-    await new Promise((r) => setTimeout(r, 1500));
+    await new Promise((r) => setTimeout(r, 3000));
   }
   prints.clear();
   for (const f of frames) f.contentWindow?.postMessage("ask", "*");

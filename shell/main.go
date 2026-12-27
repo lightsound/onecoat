@@ -98,6 +98,9 @@ func main() {
 		// 止めるボタンの窓。キャンバスの窓とは別の画面枠なので、キャンバスが固まっても押せる（2番）。
 		// 小さく、いつも手前に置く。自分だけでは閉じられず、キャンバスの窓を閉じると一緒に閉じる
 		stop := mygo.NewWindow(mygo.WindowOptions{Title: "Onecoat 止める", Width: 240, Height: 130, UseContentSize: true, Position: &mygo.Point{X: 40, Y: 60}, AlwaysOnTop: true, DisableResize: true, DisableClose: true, DisableMaximize: true, DisableFullScreen: true})
+		// 確かめ用の窓。人には見せない。直した画面を元の大きさで開き直して、見た目を調べる（11番）。キャンバスの窓とは別の画面枠
+		check := mygo.NewWindow(mygo.WindowOptions{Title: "Onecoat 確かめ", Width: 1200, Height: 800, UseContentSize: true, Hidden: true, DisableClose: true})
+		fmt.Println("サイト分離（確かめ用の窓）:", siteIsolation(check.Page().NativeHandle()))
 		w.OnClosed(func() { mygo.App.Quit() })
 		if os.Getenv("SELFTEST") != "" {
 			// Macで入らなくなったら、自動の確かめを落とす（気づかないまま、1枚が固まると全部固まる形に戻らないように）
@@ -114,6 +117,9 @@ func main() {
 			log.Fatal(err)
 		}
 		if err := stop.Page().LoadURL("/?window=stop"); err != nil {
+			log.Fatal(err)
+		}
+		if err := check.Page().LoadURL("/?window=check"); err != nil {
 			log.Fatal(err)
 		}
 	})

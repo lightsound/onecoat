@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { answer } from "./io/ai";
 import { targetCheck } from "./io/check";
+import { screenLook, type Bad } from "./io/look";
 import { diskFiles, tmpPlace } from "./io/disk";
 import { Edits } from "./io/edits";
 import * as Fix from "./io/fix";
@@ -58,6 +59,33 @@ const main = Effect.gen(function* () {
     for (const [page, have] of pages) push(page, have);
     return true;
   };
+  // 確かめ用の窓（あれば、その画面の番号）と、答えを待っている頼み
+  let checker: number | null = null;
+  let looks = 0;
+  const waiting = new Map<number, (bad: readonly Bad[] | null) => void>();
+  /** 確かめ用の窓に、画面を開いて調べてもらう。窓が無い、決めた秒数答えない、窓が「調べられない」と言う、なら null */
+  const look = screenLook((path, seconds, want) =>
+    Effect.promise<readonly Bad[] | null>(
+      (signal) =>
+        new Promise((done) => {
+          const to = checker;
+          if (to === null) return done(null);
+          const n = ++looks;
+          const end = (bad: readonly Bad[] | null) => {
+            waiting.delete(n);
+            clearTimeout(late);
+            done(bad);
+          };
+          const late = setTimeout(() => {
+            console.error("見た目の確かめができない: 確かめ用の窓が", seconds, "秒答えない");
+            end(null);
+          }, seconds * 1000);
+          signal.addEventListener("abort", () => end(null));
+          waiting.set(n, end);
+          send({ t: "page", page: to, body: toPage({ t: "look", n, path, ...(want ? { want } : {}) }) });
+        }),
+    ),
+  );
   // 頼みごとに、ツールが書いたファイル（起こし直すと忘れる。知らせのためだけに使う）
   const wrote = new Map<string, string>();
   /** ツールが書いたファイルの今の指紋を、全部の画面に知らせる。古いコードのままの枠は、自分で開き直す */
@@ -80,7 +108,7 @@ const main = Effect.gen(function* () {
       for (const e of Fix.editIds(run.id)) fix?.edits.cancel(e);
       happen({ is: "undone", id: run.id });
     }
-  type At = { readonly file: string; readonly line: number };
+  type At = { readonly file: string; readonly line: number; readonly path?: string | undefined };
   const work = (id: string, text: string, at: At | undefined) =>
     Effect.gen(function* () {
       if (!fix || !at) {
@@ -96,9 +124,25 @@ const main = Effect.gen(function* () {
           files: fix.files,
           // AIが考えている間に、直す前の確かめの結果を取っておく（元からある問題を、この直しのせいにしないため）
           ai: (asked, shown, problem) =>
-            Effect.all([answer(asked, shown, problem), problem === null ? fix.check.before : Effect.void], { concurrency: 2 }).pipe(Effect.map(([a]) => a)),
-          // 書いたあと、相手のアプリ自身の確かめ（型と書き方の決まり）を動かす。本物のブラウザで開く確かめは、まだ無い
-          check: () => fix.check.after(),
+            Effect.all(
+              [
+                answer(asked, shown, problem),
+                problem === null ? fix.check.before : Effect.void,
+                problem === null && at.path ? look.before(at.path) : Effect.void,
+                // 直させるときは、戻してから書き直すまでに少し間を空ける。同じファイルを続けて2回変えると、相手のViteの見張りが2回目を見落とし、古い画面を配り続ける（2026-12-27、Linuxで見た）
+                problem === null ? Effect.void : Effect.sleep("300 millis"),
+              ],
+              { concurrency: 4 },
+            ).pipe(Effect.map(([a]) => a)),
+          // 書いたあと、相手のアプリ自身の確かめ（型と書き方の決まり）を動かす。通れば、直した画面を確かめ用の窓で開いて、見た目を調べる
+          check: () =>
+            Effect.gen(function* () {
+              const code = yield* fix.check.after();
+              if (code?.revert || !at.path) return code;
+              const now = fix.files.read(at.file);
+              if (now === null) return code;
+              return (yield* look.after(at.path, { file: at.file, print: Fix.printOf(now) })) ?? code;
+            }),
           written: (a) => {
             wrote.set(id, at.file);
             tellCode(id);
@@ -125,6 +169,28 @@ const main = Effect.gen(function* () {
       case "ask":
         // 送り直しで2回届いても、動いている仕事をやり直さない
         if (happen({ is: "asked", id: m.id, text: m.text })) start(m.id, work(m.id, m.text, m.at));
+        return;
+      case "checker":
+        checker = page;
+        return;
+      case "looked":
+        if (m.cannot !== undefined) {
+          const why: Record<string, string> = {
+            "no-frame": "枠が置かれない",
+            "not-alive": "枠の中のアプリが動き出さない",
+            "no-answer": "枠は動いているが、調べた結果を答えない",
+          };
+          console.error(
+            "見た目の確かめができない:",
+            why[m.cannot] ??
+              (m.cannot.startsWith("threw-")
+                ? `枠の中の調べるコードが転んだ: ${m.cannot.slice(6)}`
+                : m.cannot.startsWith("stale-")
+                  ? `枠が新しいコードを映さない（古いコードを名乗った回数 ${m.cannot.slice(6)}）`
+                  : m.cannot),
+          );
+        }
+        waiting.get(m.n)?.(m.cannot === undefined ? m.bad : null);
         return;
       case "undo":
         // 先にコードから取り除く。取り除けなければ、「戻した」とは言わない
