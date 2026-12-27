@@ -14,6 +14,8 @@ addEventListener("message", (e) => {
   if (kind === "clip") add("height:10px;overflow:hidden;width:60px", "長い文 長い文 長い文 長い文 長い文 長い文");
   // 上に別の物が重なって、ボタンが押せない
   if (kind === "cover") add("position:fixed;inset:0");
+  // 文字の色が読みにくい（白い地に、うすい灰色の文字）
+  if (kind === "pale") add("color:#ddd;background:#fff", "うすい文字");
   // 何も出ない
   if (kind === "blank") document.body.replaceChildren();
   parent.postMessage(`fixture-broken ${kind}`, "*");

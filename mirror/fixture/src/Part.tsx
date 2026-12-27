@@ -8,7 +8,7 @@ export function Part() {
       <button id="inner" onClick={() => setInner((n) => n + 1)}>
         {inner()}
       </button>
-      <input id="typed" />
+      <input id="typed" aria-label="typed" />
       <details id="open">
         <summary>more</summary>
       </details>

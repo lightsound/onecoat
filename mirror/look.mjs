@@ -2,7 +2,13 @@
 // 見る物: 何も出ていない、エラー画面、押せないボタン（上に別の物が重なる、画面の外）、横へのはみ出し、文字切れ。
 // 答えは {t:"looked", n, bad:[{revert, why}]}。revert は、Q17の答えの分け方（壊れる、何も出ない、押せないは戻す。崩れは見せるだけ）。
 // 見えない窓ではコマごとの知らせ（requestAnimationFrame）が来ないことがあるので、時間でも進む。
-// 手本は reference/tests/browser/look.ts。読みにくい色などの検査（axe-core）は、部品の許可をもらってから足す。
+// 読みにくい色、名前の無いボタンや入力欄も見る（部品 axe-core。Q33の3）。これは見せるだけで、戻さない。
+// 手本は reference/tests/browser/look.ts。
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+
+/** 読みにくい色などを調べる部品（axe-core）を、枠へ渡す道。Onecoat自身に入っている物を出す（相手のリポジトリの物は使わない、足さない） */
+const AXE = "/__onecoat/axe.js";
 
 const IN_FRAME = `(()=>{
 const seen=e=>{const r=e.getBoundingClientRect();const s=getComputedStyle(e);return r.width>=1&&r.height>=1&&s.visibility!=="hidden"&&s.display!=="none"};
@@ -21,11 +27,26 @@ if(x<0||y<0||x>=W||y>=H)continue;
 const hit=document.elementFromPoint(x,y);
 if(hit&&!e.contains(hit)&&!hit.contains(e)&&!(hit.closest("label")&&hit.closest("label").contains(e)))add(true,"押せない（上に別の物が重なっている）: "+name(e))}
 return bad};
+const WORDS={"color-contrast":"文字の色が読みにくい","label":"入力欄に名前が無い","select-name":"選ぶ欄に名前が無い","button-name":"ボタンに名前が無い","link-name":"リンクに名前が無い","aria-valid-attr":"読み上げ用の印が正しくない","aria-required-attr":"読み上げ用の印が足りない"};
+let axe;const load=()=>axe||(axe=new Promise((ok,no)=>{const s=document.createElement("script");s.src=${JSON.stringify(AXE)};s.onload=()=>ok(window.axe);s.onerror=()=>no(new Error("axe を読めない"));document.head.append(s)}));
+const more=async()=>{const a=await load();const r=await a.run(document,{runOnly:Object.keys(WORDS)});const out=[];
+for(const v of r.violations)for(const n of v.nodes.slice(0,3)){const e=document.querySelector(n.target[0]);out.push({revert:false,why:WORDS[v.id]+(e?": "+name(e):"")})}return out};
 addEventListener("message",e=>{const m=e.data;if(e.source!==parent||!m||typeof m!=="object"||m.t!=="look")return;
-let done=0;const go=()=>{if(done)return;done=1;let bad=[],err;try{bad=look()}catch(x){err=String(x&&x.message||x).slice(0,200)}parent.postMessage({t:"looked",n:m.n,bad,err},"*")};
+let done=0;const go=async()=>{if(done)return;done=1;let bad=[],err;try{bad=look();for(const b of await more())if(!bad.some(x=>x.why===b.why))bad.push(b)}catch(x){err=String(x&&x.message||x).slice(0,200)}parent.postMessage({t:"looked",n:m.n,bad,err},"*")};
 requestAnimationFrame(()=>requestAnimationFrame(go));setTimeout(go,250)});})();`;
 
 /** Viteに差す部品。枠の先頭に、上のコードを入れる */
 export function look() {
-  return { name: "onecoat-look", transformIndexHtml: { order: "pre", handler: () => [{ tag: "script", injectTo: "head-prepend", children: IN_FRAME }] } };
+  const file = fileURLToPath(import.meta.resolve("axe-core/axe.min.js"));
+  return {
+    name: "onecoat-look",
+    configureServer(server) {
+      server.middlewares.use((q, r, next) => {
+        if ((q.url ?? "").split("?")[0] !== AXE) return next();
+        r.writeHead(200, { "content-type": "text/javascript", "cache-control": "max-age=3600" });
+        fs.createReadStream(file).pipe(r);
+      });
+    },
+    transformIndexHtml: { order: "pre", handler: () => [{ tag: "script", injectTo: "head-prepend", children: IN_FRAME }] },
+  };
 }
