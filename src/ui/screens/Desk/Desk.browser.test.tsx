@@ -1,5 +1,6 @@
 import { render } from "@solidjs/web";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
+import { text } from "./Desk.text";
 import "../../design/theme.css";
 import Desk from "./Desk";
 test("キャンバスに画面の四角が出る", async () => {
@@ -18,5 +19,19 @@ test("キャンバスに画面の四角が出る", async () => {
     return [g.getImageData(45, 60, 1, 1).data[0]! > 200, g.getImageData(cv.width - 2, cv.height - 2, 1, 1).data[0]! < 80];
   };
   await expect.poll(read).toEqual([true, true]);
+  stop();
+});
+test("キャンバスを描けないとき、描けないと文を出す", async () => {
+  const el = document.createElement("div");
+  document.body.replaceChildren(el);
+  // WebGPUもWebGLも使えない環境のまね
+  vi.stubGlobal("navigator", { gpu: undefined });
+  const none = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  let name = "";
+  const stop = render(() => <Desk lang="ja" canvasName="c" cells={[{ id: "a", x: 0, y: 0 }]} side={null} onReady={(n) => (name = n)} />, el);
+  await expect.poll(() => name).toMatch(/^none /);
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toBe(text.ja.cannotDraw);
+  none.mockRestore();
+  vi.unstubAllGlobals();
   stop();
 });
