@@ -1,0 +1,310 @@
+package main
+
+// Macで1回動かせば結果が分かる、小さな試し（docs/unverified.md の M-1 と、その仲間）。
+// 使い方: 外枠の実行ファイルに --try を付けて動かす。窓が4回、数秒ずつ開いて閉じ、結果の文が出る。
+// 見ること:
+//   - 窓の中に、別の住所（http://127.0.0.1 と http://localhost）の画面を映せるか
+//   - その1枚をわざと固まらせたとき、ほかの1枚と、窓の画面そのものが動き続けるか（サイト分離）
+//     サイト分離を「入れない」「最初の移動の前に入れる」「映したあとに入れて読み直す」の3通りで比べる
+//   - WebGPUが使えるか、画素のまま撮れるか
+// Onecoat本体の動きは変えない。
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"strings"
+	"testing/fstest"
+	"time"
+
+	"github.com/egoist/mygo"
+)
+
+// 窓の画面。映した2枚から届く知らせを数える
+const trialHost = `<!doctype html><meta charset="utf-8"><title>Onecoat 試し</title>
+<body style="font:14px system-ui;margin:12px">Onecoatの試し。数秒で自動で閉じます。<div id="frames"></div>
+<script>
+window.counts={a:0,b:0};
+addEventListener("message",e=>{if(e.data==="a"||e.data==="b")window.counts[e.data]++});
+window.start=(a,b)=>{for(const u of [a,b]){const f=document.createElement("iframe");f.src=u;f.width=400;f.height=200;document.getElementById("frames").append(f)}};
+window.hang=()=>{document.querySelector("iframe").contentWindow.postMessage("hang","*")};
+</script>`
+
+// 映される画面。0.1秒ごとに親へ知らせ、"hang" が届いたら固まる
+const trialFrame = `<!doctype html><meta charset="utf-8"><body style="font:14px system-ui">映した画面 NAME<script>
+setInterval(()=>parent.postMessage("NAME","*"),100);
+addEventListener("message",e=>{if(e.data==="hang"){for(;;){}}});
+</script>`
+
+var trialOrders = []string{"off", "before", "after"}
+
+type trialResult struct {
+	Order    string `json:"order"`    // サイト分離をいつ入れたか
+	Set      string `json:"set"`      // 入れた結果（on / refused / absent / unsupported / "-"）
+	Frames   bool   `json:"frames"`   // 別の住所の2枚が映って動いたか
+	HostLive bool   `json:"hostLive"` // 1枚が固まったあと、窓の画面が返事をしたか
+	PeerLive bool   `json:"peerLive"` // 1枚が固まったあと、もう1枚が動き続けたか
+	Hung     bool   `json:"hung"`     // 固まらせた1枚が、本当に止まったか
+	GPU      string `json:"gpu"`      // webgpu / no-adapter / none
+	Pixels   string `json:"pixels"`   // 画素のまま撮った結果
+	Note     string `json:"note"`
+}
+
+// trialAll は、順番ごとに自分を子として起こし直し、結果をまとめて出す（1つが落ちても、ほかの結果は残る）。
+func trialAll() int {
+	exe, err := os.Executable()
+	if err != nil {
+		fmt.Println("試せない:", err)
+		return 1
+	}
+	var lines []string
+	for _, order := range trialOrders {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		out, err := exec.CommandContext(ctx, exe, "--try-one", order).CombinedOutput()
+		cancel()
+		line := "結果なし"
+		for l := range strings.SplitSeq(string(out), "\n") {
+			if after, ok := strings.CutPrefix(l, "TRIAL "); ok {
+				line = after
+			}
+		}
+		if line == "結果なし" && err != nil {
+			line = fmt.Sprintf(`{"order":%q,"note":%q}`, order, "途中で落ちた: "+err.Error()+" / "+lastBytes(out, 300))
+		}
+		lines = append(lines, line)
+	}
+	report := trialReport(lines)
+	fmt.Println(report)
+	if to := os.Getenv("TRIAL_OUT"); to != "" {
+		if err := os.WriteFile(to, []byte(report+"\n"), 0o600); err != nil {
+			fmt.Println("結果を書けない:", err)
+			return 1
+		}
+	}
+	return 0
+}
+
+func lastBytes(b []byte, n int) string {
+	if len(b) > n {
+		b = b[len(b)-n:]
+	}
+	return strings.TrimSpace(string(b))
+}
+
+// trialReport は、機械の結果を、人が読める文にする。
+func trialReport(lines []string) string {
+	yes := func(b bool) string {
+		if b {
+			return "はい"
+		}
+		return "いいえ"
+	}
+	name := map[string]string{"off": "サイト分離を入れない（比べる相手）", "before": "最初の移動の前に入れる", "after": "映したあとに入れて、読み直す"}
+	var b strings.Builder
+	b.WriteString("Onecoat の試しの結果\n")
+	for _, l := range lines {
+		var r trialResult
+		if err := json.Unmarshal([]byte(l), &r); err != nil {
+			fmt.Fprintf(&b, "\n読めない結果: %s\n", l)
+			continue
+		}
+		fmt.Fprintf(&b, "\n■ %s\n", name[r.Order])
+		if r.Note != "" {
+			fmt.Fprintf(&b, "  メモ: %s\n", r.Note)
+		}
+		fmt.Fprintf(&b, "  サイト分離の設定: %s\n", r.Set)
+		fmt.Fprintf(&b, "  別の住所の画面を2枚映せた: %s\n", yes(r.Frames))
+		if r.Frames {
+			fmt.Fprintf(&b, "  固まらせた1枚は止まった: %s\n", yes(r.Hung))
+			fmt.Fprintf(&b, "  窓の画面は動き続けた: %s\n", yes(r.HostLive))
+			fmt.Fprintf(&b, "  もう1枚は動き続けた: %s\n", yes(r.PeerLive))
+		}
+		if r.GPU != "" {
+			fmt.Fprintf(&b, "  WebGPU: %s\n", r.GPU)
+		}
+		if r.Pixels != "" {
+			fmt.Fprintf(&b, "  画素のまま撮る: %s\n", r.Pixels)
+		}
+	}
+	b.WriteString("\n機械用:\n" + strings.Join(lines, "\n"))
+	return b.String()
+}
+
+// trialOne は、1つの順番を、本物の窓で試す。結果は "TRIAL {…}" の1行で出す。
+func trialOne(order string) {
+	// 映すアプリの代わり。本物では、映すリポジトリのVite+がここに当たる（Onecoatの連絡用の口ではない）
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		trialEnd(trialResult{Order: order, Note: "代わりのアプリを起こせない: " + err.Error()})
+	}
+	mux := http.NewServeMux()
+	for _, n := range []string{"a", "b"} {
+		mux.HandleFunc("/"+n, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(strings.ReplaceAll(trialFrame, "NAME", n)))
+		})
+	}
+	go func() { _ = http.Serve(ln, mux) }()
+	port := ln.Addr().(*net.TCPAddr).Port
+
+	mygo.App.WhenReady(func() {
+		mygo.SetFrontend(fstest.MapFS{"index.html": {Data: []byte(trialHost)}})
+		opts := mygo.WindowOptions{Width: 900, Height: 560, Title: "Onecoat 試し"}
+		if order != "before" {
+			opts.URL = "/"
+		}
+		w := mygo.NewWindow(opts)
+		go trialRun(w, order, port)
+	})
+	if err := mygo.App.Run(); err != nil {
+		trialEnd(trialResult{Order: order, Note: "窓を開けない: " + err.Error()})
+	}
+}
+
+func trialEnd(r trialResult) {
+	b, err := json.Marshal(r)
+	if err != nil {
+		fmt.Println("TRIAL", fmt.Sprintf(`{"order":%q,"note":"結果を文にできない"}`, r.Order))
+		os.Exit(1)
+	}
+	fmt.Println("TRIAL", string(b))
+	os.Exit(0)
+}
+
+// evalIn は、画面でJavaScriptを動かし、wait までに返事が無ければ ok=false（画面が固まっている）。
+func evalIn(p *mygo.Page, wait time.Duration, js string) (v string, ok bool) {
+	got := make(chan string, 1)
+	go func() {
+		s, err := mygo.EvalAs[string](p, js)
+		if err != nil {
+			s = "ERR " + err.Error()
+		}
+		got <- s
+	}()
+	select {
+	case s := <-got:
+		return s, !strings.HasPrefix(s, "ERR ")
+	case <-time.After(wait):
+		return "", false
+	}
+}
+
+func trialCounts(p *mygo.Page, wait time.Duration) (a, b int, ok bool) {
+	s, ok := evalIn(p, wait, `return JSON.stringify(window.counts||null)`)
+	if !ok {
+		return 0, 0, false
+	}
+	var c struct{ A, B int }
+	if err := json.Unmarshal([]byte(s), &c); err != nil {
+		return 0, 0, false
+	}
+	return c.A, c.B, true
+}
+
+func trialSet(p *mygo.Page) string {
+	set := "no-view"
+	mygo.RunOnMain(func() { set = siteIsolation(p.NativeHandle()) })
+	return set
+}
+
+func trialReady(p *mygo.Page) bool {
+	for range 100 {
+		if s, ok := evalIn(p, 2*time.Second, `return typeof window.start`); ok && s == "function" {
+			return true
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return false
+}
+
+func trialRun(w *mygo.Window, order string, port int) {
+	p := w.Page()
+	r := trialResult{Order: order, Set: "-"}
+	if order == "before" {
+		r.Set = trialSet(p)
+		if err := p.LoadURL("/"); err != nil {
+			r.Note = "窓の画面を開けない: " + err.Error()
+			trialEnd(r)
+		}
+	}
+	if !trialReady(p) {
+		r.Note = "窓の画面が出ない"
+		trialEnd(r)
+	}
+	if order == "after" {
+		r.Set = trialSet(p)
+		p.Reload()
+		time.Sleep(500 * time.Millisecond)
+		if !trialReady(p) {
+			r.Note = "読み直したあと、窓の画面が出ない"
+			trialEnd(r)
+		}
+	}
+	if s, ok := evalIn(p, 5*time.Second, `return navigator.gpu ? ((await navigator.gpu.requestAdapter()) ? "webgpu" : "no-adapter") : "none"`); ok {
+		r.GPU = s
+	}
+	// 2枚は、別々のサイト（127.0.0.1 と localhost）にする。同じサイトだと、分離しても同じ箱に入る
+	start := fmt.Sprintf(`window.start("http://127.0.0.1:%d/a","http://localhost:%d/b"); return "ok"`, port, port)
+	if _, ok := evalIn(p, 5*time.Second, start); !ok {
+		r.Note = "映す命令が通らない"
+		trialEnd(r)
+	}
+	for range 80 {
+		if a, b, ok := trialCounts(p, 2*time.Second); ok && a > 3 && b > 3 {
+			r.Frames = true
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !r.Frames {
+		r.Note = "別の住所の画面が映らない、または親に知らせが届かない"
+		trialEnd(r)
+	}
+	if order == "off" {
+		r.Pixels = trialPixels(p)
+	}
+	// 返事は待たない。分離が効いていないと、この命令の返事ごと窓の画面が固まる
+	evalIn(p, time.Second, `window.hang(); return "ok"`)
+	time.Sleep(1500 * time.Millisecond)
+	a1, b1, ok1 := trialCounts(p, 4*time.Second)
+	time.Sleep(time.Second)
+	a2, b2, ok2 := trialCounts(p, 4*time.Second)
+	r.HostLive = ok1 && ok2
+	r.PeerLive = r.HostLive && b2 > b1
+	r.Hung = !r.HostLive || a2 == a1
+	trialEnd(r)
+}
+
+// trialPixels は、画素のまま撮れるかと、かかった時間を見る。
+func trialPixels(p *mygo.Page) string {
+	type shot struct {
+		w, h, lit int
+		err       error
+	}
+	got := make(chan shot, 1)
+	t0 := time.Now()
+	mygo.RunOnMain(func() {
+		capturePixels(p.NativeHandle(), 720, func(pix []byte, w, h int, err error) {
+			lit := 0
+			for i := 0; i+3 < len(pix); i += 4 {
+				if pix[i] > 128 {
+					lit++
+				}
+			}
+			got <- shot{w, h, lit, err}
+		})
+	})
+	select {
+	case s := <-got:
+		if s.err != nil {
+			return "できない: " + s.err.Error()
+		}
+		return fmt.Sprintf("できた %d×%d、%dミリ秒、明るい画素 %d", s.w, s.h, time.Since(t0).Milliseconds(), s.lit)
+	case <-time.After(5 * time.Second):
+		return "返事が無い"
+	}
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"os"
 	"os/exec"
@@ -60,6 +61,14 @@ func main() {
 		}
 		return
 	}
+	// Macで1回動かす小さな試し（shell/trial.go）
+	if len(os.Args) > 1 && os.Args[1] == "--try" {
+		os.Exit(trialAll())
+	}
+	if len(os.Args) > 2 && os.Args[1] == "--try-one" {
+		trialOne(os.Args[2])
+		return
+	}
 	core := &Core{}
 	mygo.Bind(core)
 	mygo.App.WhenReady(func() {
@@ -79,7 +88,12 @@ func main() {
 			log.Fatal(err)
 		}
 		core.carry = c
-		w := mygo.NewWindow(mygo.WindowOptions{Width: 1200, Height: 800, URL: "/"})
+		// 1枚が固まってもほかを守る仕組みを、最初の移動の前に入れる（Macだけ。効くかは shell/trial.go の試しで見る）
+		w := mygo.NewWindow(mygo.WindowOptions{Width: 1200, Height: 800})
+		fmt.Println("サイト分離:", siteIsolation(w.Page().NativeHandle()))
+		if err := w.Page().LoadURL("/"); err != nil {
+			log.Fatal(err)
+		}
 		if os.Getenv("SELFTEST") != "" {
 			go selftest(w)
 		}
