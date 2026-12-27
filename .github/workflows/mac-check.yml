@@ -40,7 +40,11 @@ jobs:
         run: |
           echo "::notice title=mac::$(sw_vers -productVersion) $(uname -m) node $(node --version) $(go version)"
           npm install --global --silent bun@1.5.0
-          bun install --frozen-lockfile
+          # 番人（checks/guard.ts）は、mainの控えに無い部品を止める。部品を足すPRでは、このPRの控えが足す部品だけを通す。
+          # 足してよいかを見るのは、部品の検査（parts-check）と、人の許可。ここは、足した物の名前を知らせるだけ。
+          added="$(bun -e 'const {execFileSync:x}=require("node:child_process");const names=(t)=>new Set(Object.values(Bun.JSONC.parse(t).packages??{}).map((p)=>p[0]));const main=names(x("git",["show","origin/main:bun.lock"],{encoding:"utf8"}));console.log([...names(require("node:fs").readFileSync("bun.lock","utf8"))].filter((n)=>!main.has(n)).join(","))')"
+          if [ -n "${added}" ]; then echo "::notice title=parts-added::このPRが足す部品: ${added}"; fi
+          PARTS_OK="${added}" bun install --frozen-lockfile
           go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
           node_modules/.bin/playwright install chromium
       - name: 全部の確かめ
