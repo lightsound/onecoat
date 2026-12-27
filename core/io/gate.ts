@@ -11,6 +11,8 @@ export interface Files {
   /** ファイルと一時ファイルを、一瞬で入れ替える。途中の姿は、だれにも見えない */
   exchange(file: string, tmp: string): void;
   removeTmp(tmp: string): void;
+  /** 残っている一時ファイルの名前（落ちたあとの片づけに使う） */
+  listTmps(): string[];
 }
 /** ok = 変えた / no = 触っていない（人の保存が先だった）/ mixed = 割り込んだ人の保存と、こちらの直しが入り混じったかもしれない */
 export type Swapped = "ok" | "no" | "mixed";

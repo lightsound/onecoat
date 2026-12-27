@@ -1,7 +1,7 @@
 // 門（gate.ts）が使う、本物のディスクの上のファイル置き場。
 // 2つのファイルを一瞬で入れ替える命令は、Macは renamex_np、Linuxは renameat2（どちらもOSの物を直接呼ぶ）。
 import { dlopen, FFIType } from "bun:ffi";
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, rmSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import type { Files } from "./gate";
 const mac = process.platform === "darwin";
@@ -69,5 +69,6 @@ export function diskFiles(root: string, tmpDir: string): Files {
       if (!rename(t, f, true)) throw new Error(`入れ替えられない: ${file}`);
     },
     removeTmp: (tmp) => rmSync(inTmp(tmp), { force: true }),
+    listTmps: () => readdirSync(tmpDir).map(decodeURIComponent),
   };
 }
