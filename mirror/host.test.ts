@@ -101,7 +101,34 @@ test("相手の .env のファイルと、親から来た VITE_ の値を、画�
   const said = JSON.parse(text.split("\n").find((l) => l.startsWith('{"t":')) ?? "{}") as Said;
   expect(said.t).toBe("up");
   const code = await (await get(said, "a", "src/main.tsx")).text();
+  // 続けて同じアプリで: ファイルを直して保存すると、枠へ「変わった」の知らせが届く（直したらすぐ変わる、の土台）
+  const client = await (await get(said, "a", "@vite/client")).text();
+  const token = /wsToken\s*=\s*"([^"]+)"/.exec(client)?.[1] ?? "";
+  const origin = `http://a-${said.secret}.localhost:${said.port}`;
+  const heard: string[] = [];
+  const listen = (hostName: string) =>
+    new Promise<string>((done) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${said.port}/?token=${token}`, { protocols: ["vite-hmr"], headers: { host: hostName, origin } } as never);
+      const end = (what: string) => {
+        ws.close();
+        done(what);
+      };
+      ws.addEventListener("message", (e) => {
+        const type = (JSON.parse(String(e.data)) as { type: string }).type;
+        heard.push(type);
+        if (type === "connected") fs.appendFileSync(path.join(app, "src", "main.tsx"), "\n// edited\n");
+        if (type === "update" || type === "full-reload") end("told");
+      });
+      ws.addEventListener("close", () => done("closed"));
+      ws.addEventListener("error", () => done("refused"));
+      setTimeout(() => end("silent"), 15_000);
+    });
+  const told = await listen(`a-${said.secret}.localhost:${said.port}`);
+  // 秘密の名前を知らない相手には、知らせの道も開けない
+  const stranger = await listen(`127.0.0.1:${said.port}`);
   p.stdin.end();
+  expect(`${told} ${heard.join(",")}`).toMatch(/^told connected,.*(update|full-reload)/);
+  expect(stranger).not.toBe("told");
   expect(code).toContain("import.meta.env");
   expect(code).not.toContain("value-from-env-file");
   expect(code).not.toContain("value-from-parent");
