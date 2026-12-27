@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "target": "esnext", "module": "preserve", "moduleResolution": "bundler", "strict": true, "noEmit": true, "skipLibCheck": true,
+    "jsx": "preserve", "jsxImportSource": "@solidjs/web", "lib": ["esnext", "dom", "dom.iterable"], "types": ["vite/client"], "resolveJsonModule": true
+  },
+  "include": ["src"]
+}
