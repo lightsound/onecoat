@@ -1,0 +1,23 @@
+import { render } from "@solidjs/web";
+import { createSignal } from "solid-js";
+import { afterEach, expect, test } from "vitest";
+import { page } from "vitest/browser";
+import "../design/theme.css";
+import { LongList } from "./LongList";
+let stop = () => {};
+afterEach(() => stop());
+test("1行が変わっても、変わっていない行は作り直さない（つかんでいたボタンが外れない）", async () => {
+  const a = { id: "a", label: "one" };
+  const [rows, setRows] = createSignal([a, { id: "b", label: "two" }]);
+  const el = document.createElement("div");
+  el.style.cssText = "height:400px;width:360px;display:flex;flex-direction:column";
+  document.body.replaceChildren(el);
+  stop = render(() => <LongList rows={rows()}>{(r) => <button type="button">{r.label}</button>}</LongList>, el);
+  await expect.element(page.getByRole("button", { name: "one" })).toBeVisible();
+  const before = page.getByRole("button", { name: "one" }).element();
+  (before as HTMLElement).focus();
+  setRows([a, { id: "b", label: "three" }]);
+  await expect.element(page.getByRole("button", { name: "three" })).toBeVisible();
+  expect(page.getByRole("button", { name: "one" }).element()).toBe(before);
+  expect(document.activeElement).toBe(before);
+});
