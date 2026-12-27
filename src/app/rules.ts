@@ -1,8 +1,15 @@
 import type { Run } from "../../contract/page";
 import type { Ask } from "../ui/types";
 /** 枠の住所。枠ごとに名前を変える（同じ住所の画面どうしは、1枚が固まると一緒に固まる） */
-export const frameUrl = (m: { port: number; secret: string } | null, id: string): string | null =>
-  m && m.port > 0 && /^[a-z0-9]{1,20}$/.test(id) ? `http://${id}-${m.secret}.localhost:${m.port}/` : null;
+export const frameUrl = (m: { port: number; secret: string } | null, id: string, path = "/"): string | null =>
+  m && m.port > 0 && /^[a-z0-9]{1,20}$/.test(id) && path.startsWith("/") && !path.startsWith("//")
+    ? `http://${id}-${m.secret}.localhost:${m.port}${path}`
+    : null;
+/** キャンバスに並べる画面。映すアプリがあれば、その道ごとに1枚。無ければ、場所だけの見本を40枚 */
+export function toCells(paths: readonly string[] | null): { id: string; x: number; y: number; path: string }[] {
+  const list = paths && paths.length > 0 ? paths : Array.from({ length: 40 }, () => "/");
+  return list.map((path, i) => ({ id: `s${i}`, x: (i % 8) * 1400, y: Math.floor(i / 8) * 1000, path }));
+}
 const made = new WeakMap<Run, Ask>();
 /** 同じ記録からは、同じ物を返す（変わっていない行を、画面が作り直さないように） */
 export const toAsk = (r: Run): Ask => {

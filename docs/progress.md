@@ -19,7 +19,9 @@
   - **Macで分かったこと（M-8、Q24）:** サイト分離を入れた窓では、WebKitの「窓を撮る」命令（MyGoの `CapturePage` も、Onecoat自身の `capturePixels` も）に、枠の中が写らない。人の目には見えている（`screencapture` には写った。PR 23）。絵の撮り方は `docs/undecided.md` のQ24（おすすめは、撮るときだけ別のWeb画面に開く形。まだ試していない。段階5までに試して、持ち主に聞く）。通しの確かめは、枠の中のアプリが動いていることを全部の機械で見て、絵に写ることはMac以外で見る。
   - 次: 「映った」の確かめ（指紋）、枠の使い回しと止まる場所の予測、停止の窓、直したらすぐ変わること（C-1、C-3からC-7、S-4）。枠の中を触る形（今は触れない）。
   - 持ち主に聞く物（まとめて聞く）: 画面の仕様の文（`Desk.md`）に「映したアプリの画面が枠に出る」などを足すか。今は文を足さず、部品と本物の窓の確かめだけで見ている。
-  - **部品:** `@solidjs/router` と `magic-string` は、持ち主が「入れてよい」と答えた（2026-12-27）。入れて版を固定した。次は、見本アプリ（`reference/app-template/` を `samples/tournament/` へ。`reference/README.md` の直す所15、16、8、10を直しながら）。
+  - **部品:** `@solidjs/router` と `magic-string` は、持ち主が「入れてよい」と答えた（2026-12-27）。入れて版を固定した。
+  - **見本アプリを置いた（`samples/tournament/`）。** `reference/app-template/` を写し、設定（`index.html`、`vite.config.ts`、`package.json`）を足し、色のファイルを `src/ui/design/theme.css` へ移した。部品はOnecoatの `node_modules` を使う。Onecoatが外から起こして、大会の表、失敗の画面、見つからない画面がキャンバスに出た（Linuxの窓。絵は project files の `onecoat-shots/stage2-sample-app-linux.png`）。開き方: `MIRROR=見本の場所 MIRROR_HOST=mirror/host.mjs MIRROR_PATHS=/s/winter,/s/broken,/nothing` を付けて外枠を起こす。**並べる画面の道は、今は起動のときに渡す**（相手のコードから読み取る形は、まだ無い）。まだ直していない所（`reference/README.md` の10、16、8の残り）は `samples/tournament/README.md`。
+  - キャンバスの直し: 並べる画面の数が変わったときと、1回だけ動かしたときに、下の四角が描き直されなかった（見直しの指摘14の一部）。直した。
   - cobracketを映すのは段階2の最後。順番（L-2を見直す、外への通信を止める）を守り、映す前に持ち主に「ファイルは変えない。外への通信は止める」と言う。
 - **独立した見直し（2026-12-27、持ち主の頼みで、別のOpus 5.6にコードだけ渡して見直させた）:** 指摘は15個。
   - 直した: 一覧が1秒ごとに作り直される（1）、保存の失敗が見えない（2）、起こす役が相手の `.env` を読む（4）、エディターの命令の止めが大文字ですり抜ける（5）、控えの場所の確かめがまぎらわしい名前やリンクですり抜ける（6）、相手の設定が先に書き出す行（15の一部）。

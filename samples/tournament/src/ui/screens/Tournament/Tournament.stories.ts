@@ -1,0 +1,16 @@
+import Tournament from "./Tournament";
+import type { Props, Report, TournamentView } from "./Tournament.types";
+import { matches, standings, tournament } from "../../samples";
+type State = { args: Props };
+const cards = matches.map((m) => ({ ...m, canReport: false }));
+const report: Report = { match: { ...cards[4]!, canReport: true }, status: "idle" };
+const ready = (more: Partial<TournamentView> = {}): Props["tournament"] => ({ is: "ready", lost: false, value: { ...tournament, standings: [], matches: cards, ...more } });
+const base: Props = { lang: "ja", tournament: ready(), report: null, onRetry() {}, onReportOpen() {}, onReportClose() {}, onReportSend() {} };
+export default { component: Tournament };
+export const 進行中: State = { args: base };
+export const 組み合わせ前: State = { args: { ...base, tournament: ready({ phase: "before", matches: [] }) } };
+export const 終了: State = { args: { ...base, tournament: ready({ phase: "finished", standings }) } };
+export const 主催者: State = { args: { ...base, tournament: ready({ matches: cards.map((m) => ({ ...m, canReport: m.state === "ready" })) }) } };
+export const 点数を入れる: State = { args: { ...base, report } };
+export const 先に入れられた: State = { args: { ...base, report: { ...report, status: "taken" } } };
+export const 引き分け: State = { args: { ...base, report: { ...report, status: "tie" } } };

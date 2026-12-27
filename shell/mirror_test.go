@@ -18,6 +18,15 @@ func TestReadUp(t *testing.T) {
 	}
 }
 
+func TestMirrorPaths(t *testing.T) {
+	if got := mirrorPaths(" /s/winter, /s/broken ,x,,/nothing"); strings.Join(got, "|") != "/s/winter|/s/broken|/nothing" {
+		t.Fatalf("道の一覧が違う: %v", got)
+	}
+	if got := mirrorPaths(""); len(got) != 1 || got[0] != "/" {
+		t.Fatalf("無いときは最初の画面だけ: %v", got)
+	}
+}
+
 func TestMirrorNone(t *testing.T) {
 	m := newMirrorHost()
 	m.start("")

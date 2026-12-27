@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 )
 
@@ -23,6 +24,22 @@ type Mirror struct {
 	Port   int    `json:"port"`
 	Secret string `json:"secret"`
 	Why    string `json:"why"`
+	// 並べる画面の道（"/s/winter" など）。今は起動のときに MIRROR_PATHS でもらう（相手のコードから読み取る形は、まだ無い）
+	Paths []string `json:"paths"`
+}
+
+// mirrorPaths は、MIRROR_PATHS（カンマ区切り）を道の一覧にする。無ければ、最初の画面だけ。
+func mirrorPaths(list string) []string {
+	var paths []string
+	for p := range strings.SplitSeq(list, ",") {
+		if p = strings.TrimSpace(p); strings.HasPrefix(p, "/") {
+			paths = append(paths, p)
+		}
+	}
+	if len(paths) == 0 {
+		return []string{"/"}
+	}
+	return paths
 }
 
 type mirrorHost struct {
@@ -71,6 +88,7 @@ func (m *mirrorHost) start(root string) {
 				got = Mirror{Why: err.Error()}
 				fmt.Println("映すアプリを起こせない:", err)
 			}
+			got.Paths = mirrorPaths(os.Getenv("MIRROR_PATHS"))
 			m.got = got
 		}()
 	})

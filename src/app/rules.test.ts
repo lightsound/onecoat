@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Run } from "../../contract/page";
-import { frameUrl, toAsk } from "./rules";
+import { frameUrl, toAsk, toCells } from "./rules";
 test("同じ記録からは、同じ物を返す（画面が行を作り直さない）", () => {
   const run: Run = { id: "x", asked: "a", state: "done", said: "s", screens: [] };
   expect(toAsk(run)).toBe(toAsk(run));
@@ -15,4 +15,19 @@ test("枠の住所は、枠ごとに名前が違う。映すアプリが無い�
   expect(frameUrl({ port: 0, secret: "" }, "s0")).toBeNull();
   expect(frameUrl(m, "a.b")).toBeNull();
   expect(frameUrl(m, "A/../x")).toBeNull();
+});
+test("枠の住所には、画面の道を付ける。よその住所になる書き方は作らない", () => {
+  const m = { port: 5173, secret: "ab12" };
+  expect(frameUrl(m, "s0", "/s/winter")).toBe("http://s0-ab12.localhost:5173/s/winter");
+  expect(frameUrl(m, "s0", "//evil.example/x")).toBeNull();
+  expect(frameUrl(m, "s0", "s/winter")).toBeNull();
+});
+test("映すアプリがあれば道ごとに1枚、無ければ見本を40枚並べる", () => {
+  expect(toCells(["/a", "/b"])).toEqual([
+    { id: "s0", x: 0, y: 0, path: "/a" },
+    { id: "s1", x: 1400, y: 0, path: "/b" },
+  ]);
+  expect(toCells(null)).toHaveLength(40);
+  expect(toCells([])).toHaveLength(40);
+  expect(toCells(Array.from({ length: 9 }, () => "/"))[8]).toEqual({ id: "s8", x: 0, y: 1000, path: "/" });
 });

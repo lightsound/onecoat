@@ -72,8 +72,8 @@ func selftest(w *mygo.Window, loaded <-chan struct{}) {
 		fmt.Println("通しでだめ:", why)
 		os.Exit(1)
 	}
-	// 映すアプリを渡されたときは、枠が並び、その中に相手の画面（確かめ用アプリは緑）が出ているかも見る
-	if os.Getenv("MIRROR") != "" {
+	// 確かめ用アプリ（mirror/fixture）を映しているときは、枠が並び、その中でアプリが動き、相手の画面（緑）が出ているかも見る
+	if os.Getenv("SELFTEST_FRAMES") == "fixture" {
 		n, err := mygo.EvalAs[float64](w.Page(), "return document.querySelectorAll('iframe').length")
 		if err != nil || n < 2 || n > 24 {
 			fmt.Println("通しでだめ: 枠の数が違う", n, err)
@@ -107,6 +107,22 @@ func selftest(w *mygo.Window, loaded <-chan struct{}) {
 			fmt.Println("枠の絵（Mac、まだ写らない）:", why)
 		}
 		fmt.Println("枠:", n, "枚")
+	}
+	// 人に見せる絵を、少し拡大して撮り直す（SHOT_WHEEL は、つまむ動きの量。-120 で約1.8倍）。確かめには使わない
+	if to, by := os.Getenv("SHOT"), os.Getenv("SHOT_WHEEL"); to != "" && by != "" {
+		zoom := fmt.Sprintf(`const el=document.querySelector("canvas").parentElement;el.dispatchEvent(new WheelEvent("wheel",{ctrlKey:true,deltaY:%s,clientX:40,clientY:40,bubbles:true,cancelable:true}));await new Promise(r=>setTimeout(r,2500));return "ok"`, by)
+		if _, err := mygo.EvalAs[string](w.Page(), zoom); err != nil {
+			fmt.Println("拡大できない:", err)
+			os.Exit(1)
+		}
+		big, err := w.CapturePage()
+		if err == nil {
+			err = os.WriteFile(to, big, 0o600)
+		}
+		if err != nil {
+			fmt.Println("絵を残せない:", err)
+			os.Exit(1)
+		}
 	}
 	fmt.Println("通しOK")
 	mygo.App.Quit()

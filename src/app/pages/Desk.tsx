@@ -3,17 +3,17 @@ import { readMirror } from "../../data/mirror";
 import { readRuns, writeAsk, writeLink, writeNote, writeUndo } from "../../data/link";
 import Screen from "../../ui/screens/Desk/Desk";
 import Side from "../../ui/screens/Side/Side";
-import { frameUrl, toAsk } from "../rules";
-const cells = Array.from({ length: 40 }, (_, i) => ({ id: `s${i}`, x: (i % 8) * 1400, y: Math.floor(i / 8) * 1000 }));
+import { frameUrl, toAsk, toCells } from "../rules";
 export default function Desk() {
   const runs = createMemo(() => readRuns(), { loadingValue: [] });
   const mirror = createMemo(() => readMirror(), { loadingValue: null });
+  const cells = createMemo(() => toCells(mirror()?.port ? (mirror()?.paths ?? null) : null));
   return (
     <Screen
       lang="ja"
       canvasName="canvas"
-      cells={cells}
-      frameOf={(id) => frameUrl(mirror(), id)}
+      cells={cells()}
+      frameOf={(id) => frameUrl(mirror(), id, cells().find((c) => c.id === id)?.path)}
       onReady={(n) => {
         void writeNote(`painter ${n}`);
       }}
