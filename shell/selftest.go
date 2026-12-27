@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
@@ -236,7 +237,31 @@ func editShows(w *mygo.Window, file string, n float64) string {
 			return ""
 		}
 	}
-	return fmt.Sprintf("直して保存しても、変わった枠は %v枚のうち %v枚", n, got)
+	return fmt.Sprintf("直して保存しても、変わった枠は %v枚のうち %v枚。%s", n, got, editClues(w))
+}
+
+// editClues は、直しても枠が変わらないときの手がかり（古いコードのまま動いている枠の数と、起こす役が新しいコードを出しているか）。
+func editClues(w *mygo.Window) string {
+	said := fmt.Sprint("手がかり: 古いままの枠 ", frameAlive(w, "fixture-alive", time.Second), "枚")
+	src, err := mygo.EvalAs[string](w.Page(), "return document.querySelector('iframe')?.src ?? ''")
+	u, bad := url.Parse(src)
+	if err != nil || bad != nil || src == "" {
+		return said + " / 枠の住所が読めない"
+	}
+	req, err := http.NewRequest(http.MethodGet, "http://127.0.0.1:"+u.Port()+"/src/main.tsx", nil)
+	if err != nil {
+		return said
+	}
+	req.Host = u.Host
+	res, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
+	if err != nil {
+		return said + fmt.Sprint(" / 起こす役につながらない ", err)
+	}
+	body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	if err := res.Body.Close(); err != nil {
+		said += " / 読み終わりでつまずいた"
+	}
+	return said + fmt.Sprint(" / 起こす役が出すコードは新しいか ", bytes.Contains(body, []byte("fixture-edited")))
 }
 
 // framesShow は、1枚目と2枚目の枠の真ん中に、確かめ用アプリの色（緑）が出ているかを見る。
