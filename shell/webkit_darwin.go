@@ -5,7 +5,7 @@ package main
 // MyGoが包んでいないWeb画面（WKWebView）の機能を、MyGoの中を直さずに使う所。
 // 入口は MyGo が公開している Page.NativeHandle() だけ。必ずメインスレッドで呼ぶ（mygo.RunOnMain）。
 // 表に出ていない機能を使うので、macOSの更新で効かなくなることがある。使えないときは、その旨を返す（落とさない）。
-// Macではまだ一度も動かしていない（2026-12-27）。
+// GitHubが貸すMac（macOS 26.7.3）では、どちらも動いた（2026-12-27。サイト分離は docs/unverified.md の M-1）。持ち主のMacでは、まだ。
 
 import (
 	"errors"
@@ -24,7 +24,7 @@ func responds(obj objc.ID, name string) bool {
 
 // siteIsolation は、1枚の画面が固まってもほかを守る仕組み（WebKitの SiteIsolationEnabled）を入れる。
 // 答えは "on"（入った）、"refused"（入れたが切のまま）、"absent"（この macOS には無い）、"no-view"（Web画面が無い）。
-// 入っても、効くかどうかは別（画面を作ったあとの設定で効くかは、試しで見る）。
+// 最初の移動（LoadURL）の前に呼ぶ。あとから入れて読み直す形は、枠が壊れる（shell/trial.go の試しで見た）。
 func siteIsolation(web uintptr) string {
 	view := objc.ID(web)
 	if view == 0 {
