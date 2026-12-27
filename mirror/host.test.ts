@@ -123,10 +123,35 @@ test("相手の .env のファイルと、親から来た VITE_ の値を、画�
       ws.addEventListener("error", () => done("refused"));
       setTimeout(() => end("silent"), 15_000);
     });
+  // 同じ知らせが、読むだけの道（EventSource）でも届く。Macの窓の枠は、こちらで受け取る
+  const quiet = new AbortController();
+  const stream = await fetch(`http://127.0.0.1:${said.port}/__onecoat/hot`, {
+    headers: { host: `b-${said.secret}.localhost:${said.port}` },
+    signal: quiet.signal,
+  });
+  const readHot = async (): Promise<string> => {
+    const r = stream.body?.getReader();
+    let got = "";
+    while (r && !/"type":"(update|full-reload)"/.test(got)) {
+      const { value, done } = await r.read();
+      if (done) break;
+      got += new TextDecoder().decode(value);
+    }
+    return got;
+  };
+  const hot = Promise.race([readHot(), new Promise<string>((done) => setTimeout(() => done("silent"), 15_000))]);
+  const page = await (await get(said, "b", "")).text();
+  const closed = await get(said, "b", "__onecoat/hot", `127.0.0.1:${said.port}`);
   const told = await listen(`a-${said.secret}.localhost:${said.port}`);
   // 秘密の名前を知らない相手には、知らせの道も開けない
   const stranger = await listen(`127.0.0.1:${said.port}`);
+  const hotSaid = await hot;
+  quiet.abort();
   p.stdin.end();
+  expect(hotSaid).toContain('"type":"connected"');
+  expect(hotSaid).toMatch(/"type":"(update|full-reload)"/);
+  expect(page).toContain("/__onecoat/hot");
+  expect(closed.status).toBe(403);
   expect(`${told} ${heard.join(",")}`).toMatch(/^told connected,.*(update|full-reload)/);
   expect(stranger).not.toBe("told");
   expect(code).toContain("import.meta.env");
