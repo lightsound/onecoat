@@ -1,0 +1,56 @@
+# GitHubが貸してくれるMacで、全部の確かめ（vp run check）を動かす。本物のMacの窓を通す確かめも入る。
+# 持ち主のMacが使えない間の代わり（docs/unverified.md の M-6、M-7）。借り物のMacなので、持ち主のMacと同じとは限らない。
+# よその部品（actions/…）は使わない。鍵も使わない。
+name: mac-check
+on:
+  pull_request:
+    paths-ignore: ["docs/**", "reference/**", "**/*.md"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: コードを取る
+        run: |
+          git init -q .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "+refs/heads/main:refs/remotes/origin/main"
+          git fetch -q --depth 1 origin "${GITHUB_REF}"
+          git checkout -q FETCH_HEAD
+      - name: Goを見つける
+        run: |
+          if ! command -v go >/dev/null; then
+            root="$(env | grep -E '^GOROOT_[0-9_]+_(ARM64|X64)=' | sort -t_ -k2,2n -k3,3n | tail -1 | cut -d= -f2-)"
+            if [ -z "${root}" ]; then
+              arch="$(uname -m | sed 's/x86_64/amd64/')"
+              curl -fsSL "https://go.dev/dl/go1.27.5.darwin-${arch}.tar.gz" | tar -xz -C "${RUNNER_TEMP}"
+              root="${RUNNER_TEMP}/go"
+            fi
+            echo "${root}/bin" >> "${GITHUB_PATH}"
+            export PATH="${root}/bin:${PATH}"
+          fi
+          echo "$(go env GOPATH)/bin" >> "${GITHUB_PATH}"
+      - name: 道具を入れる（docs/versions.md の版）
+        run: |
+          echo "::notice title=mac::$(sw_vers -productVersion) $(uname -m) node $(node --version) $(go version)"
+          npm install --global --silent bun@1.5.0
+          bun install --frozen-lockfile
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
+          node_modules/.bin/playwright install chromium
+      - name: 全部の確かめ
+        run: |
+          export PATH="${PWD}/node_modules/.bin:${PATH}"
+          start="$(date +%s)"
+          if vp run --no-cache --no-bail check; then
+            echo "::notice title=mac-check::全部通った（$(( $(date +%s) - start ))秒）"
+          else
+            vp run --last-details || true
+            echo "::error title=mac-check::通らない確かめがある（$(( $(date +%s) - start ))秒）"
+            exit 1
+          fi
