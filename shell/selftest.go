@@ -593,5 +593,32 @@ func pointAskUndo(w *mygo.Window, file string) string {
 		return "指す: 戻しても、ファイルが元に戻らない"
 	}
 	fmt.Printf("指す: 押して指し（%s）、頼んでから %v ミリ秒でファイルが変わり、%v枚の枠に映った。戻すと、ファイルは元どおり\n", strings.TrimSpace(pointed), wrote.Milliseconds(), shown)
+	return lookStops(w, name, before, file)
+}
+
+// lookStops は、見た目の確かめの通し。ボタンが押せなくなる直しを頼み、「直していません」と理由が出て、ファイルが元のままなのを見る（11番、Q17）。
+func lookStops(w *mygo.Window, name string, before []byte, file string) string {
+	const ask = "「display:none」を「display:block」に"
+	if pointed, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(pointScan, name)); err != nil || !strings.Contains(pointed, name) {
+		return fmt.Sprint("見た目: 指せない ", pointed, err)
+	}
+	start := time.Now()
+	if v, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(pointAsk, ask)); err != nil || v != "ok" {
+		return fmt.Sprint("見た目: 頼めない ", v, err)
+	}
+	said, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(lookSaid, ask))
+	if err != nil || !strings.Contains(said, "直していません") || !strings.Contains(said, "押せない") {
+		return fmt.Sprint("見た目: 押せなくなる直しなのに、止めなかった: ", said, err)
+	}
+	took := time.Since(start)
+	if now, err := os.ReadFile(file); err != nil || !bytes.Equal(now, before) {
+		return "見た目: 止めたのに、ファイルが元のままでない"
+	}
+	fmt.Printf("見た目: ボタンが押せなくなる直しを頼むと、%v ミリ秒で「直していません」と理由（押せない）が出て、ファイルは元のまま\n", took.Milliseconds())
 	return ""
 }
+
+// lookSaid は、頼みが終わる（「直していません」と出る、または「戻す」ボタンが出る）まで待って、その文を返す
+const lookSaid = `const find=()=>[...document.querySelectorAll("article")].find(a=>a.innerText.includes(%q));
+for(let i=0;i<800;i++){const c=find();const t=c?.innerText||"";if(t.includes("直していません")||c?.querySelector("button"))return t;await new Promise(r=>setTimeout(r,50))}
+return "答えが出ない: "+(find()?.innerText||"頼みが見えない");`

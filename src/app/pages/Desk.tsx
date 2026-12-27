@@ -12,7 +12,10 @@ export default function Desk() {
   const fresh = createMemo(() => readCode(), { loadingValue: null });
   // 指している所。次の頼みに付けて送り、送ったら外す
   const [pointed, setPointed] = createSignal<Pointed | null>(null);
-  const point = (hit: Parameters<typeof writePoint>[0]) => {
+  // 指した画面の道も覚える（直したあと、その画面を確かめ用の窓で開くため）
+  const [path, setPath] = createSignal<string | undefined>(undefined);
+  const point = (hit: (Parameters<typeof writePoint>[0] & { id: string }) | null) => {
+    setPath(cells().find((c) => c.id === hit?.id)?.path);
     void writePoint(hit).then(setPointed);
   };
   return (
@@ -33,7 +36,9 @@ export default function Desk() {
           files={[]}
           target={pointed()}
           onAsk={(text) => {
-            writeAsk(text, pointed() ?? undefined);
+            const at = pointed();
+            const where = path();
+            writeAsk(text, at ? { ...at, ...(where ? { path: where } : {}) } : undefined);
             point(null);
           }}
           onUndo={writeUndo}

@@ -12,8 +12,11 @@ export const Run = S.Struct({
 });
 export const Up = S.Union([
   S.Struct({ t: S.Literal("have"), v: S.Int }),
-  // at は、指した所（映したアプリの中のファイルと行）。無ければ、どこも指していない
-  S.Struct({ t: S.Literal("ask"), id: S.String, text: S.String, at: S.optional(S.Struct({ file: S.String, line: S.Int })) }),
+  // at は、指した所（映したアプリの中のファイルと行。path は、その画面の道）。無ければ、どこも指していない
+  S.Struct({ t: S.Literal("ask"), id: S.String, text: S.String, at: S.optional(S.Struct({ file: S.String, line: S.Int, path: S.optional(S.String) })) }),
+  // 確かめ用の窓（人には見せない別の窓）が名乗る。本体は、直した画面をここで開いて調べてもらう（11番）
+  S.Struct({ t: S.Literal("checker") }),
+  S.Struct({ t: S.Literal("looked"), n: S.Int, bad: S.Array(S.Struct({ revert: S.Boolean, why: S.String })) }),
   S.Struct({ t: S.Literal("undo"), id: S.String }),
 ]);
 export const Down = S.Union([
@@ -21,6 +24,8 @@ export const Down = S.Union([
   S.Struct({ t: S.Literal("live"), id: S.String, text: S.String }),
   // ツールが書いたファイルの、今の中身の指紋。古いコードのままの枠を見つけるために、画面へ知らせる（記録には残さない）
   S.Struct({ t: S.Literal("code"), file: S.String, print: S.String }),
+  // 確かめ用の窓へ: この道の画面を開いて、見た目を調べて。want があれば、そのファイルがその指紋のコードで動き出してから調べる（直す前のコードを調べないため）
+  S.Struct({ t: S.Literal("look"), n: S.Int, path: S.String, want: S.optional(S.Struct({ file: S.String, print: S.String })) }),
 ]);
 export type Run = typeof Run.Type;
 export type RunState = typeof RunState.Type;

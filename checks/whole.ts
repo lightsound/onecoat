@@ -11,7 +11,7 @@ const app = join(tmp, "app");
 cpSync(root + "mirror/fixture", app, { recursive: true });
 symlinkSync(root + "node_modules", join(app, "node_modules"));
 const go = (cmd: string[], env: Record<string, string> = {}) => {
-  const r = Bun.spawnSync(cmd, { cwd: root, env: { ...process.env, ...env }, timeout: 60_000 });
+  const r = Bun.spawnSync(cmd, { cwd: root, env: { ...process.env, ...env }, timeout: 120_000 });
   if (r.success) {
     const told = r.stdout
       .toString()
@@ -25,6 +25,7 @@ const go = (cmd: string[], env: Record<string, string> = {}) => {
           l.startsWith("枠") ||
           l.startsWith("止める") ||
           l.startsWith("指す") ||
+          l.startsWith("見た目") ||
           l.startsWith("状態"),
       );
     if (told.length > 0) console.log(told.join("\n"));
