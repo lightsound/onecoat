@@ -1,0 +1,9 @@
+{
+  "name": "onecoat-sample-tournament",
+  "private": true,
+  "type": "module",
+  "description": "Onecoatが映す見本のアプリ（小さなトーナメント表）。部品は、Onecoatのリポジトリに入れてある物を使う（ここには入れない）。",
+  "scripts": {
+    "dev": "vp dev"
+  }
+}
