@@ -12,7 +12,7 @@
 | `core/main.ts` | つなぐだけ | core と contract |
 | `src/ui`, `src/app`, `src/data` | ツールの画面。映すアプリと同じ決まり（見た目・処理・通信）。`src/data` だけが本体と外枠に話しかける | src の中と、contract の型 |
 | `stage/` | キャンバスの描画。`plan.ts` は計算だけ、`draw.ts` がWebGPU。画面からは `ui/parts/Stage.tsx` だけが使う | なし |
-| `mirror/` | 映すアプリのVite+を外から起こす小さなプログラム（`host.mjs`）。相手のリポジトリのNodeで動くので、TypeScriptでもBunでもなく普通のJavaScriptで書き、部品は相手の物だけを読む。`fixture/` は確かめ用のいちばん小さなアプリ | なし |
+| `mirror/` | 映すアプリのVite+を外から起こす小さなプログラム（`host.mjs`）。相手のリポジトリのNodeで動くので、TypeScriptでもBunでもなく普通のJavaScriptで書く。Vite+は相手の物を読む。Onecoatの部品で使ってよいのは、コードを読むYuku（呼ぶのは `read.mjs` だけ）と、印を足す magic-string だけ。`evidence.mjs` は指紋、`marks.mjs` は行の印。`fixture/` は確かめ用のいちばん小さなアプリ | なし |
 | `shell/` (Go) | 窓（メニュー、本体の起こし直し、MyGo標準の更新を含む）、運ぶこと、画像の計算。`carry/` は運ぶだけ、`pixels/` は画像の計算だけ。どちらも窓を知らない | |
 
 - 言葉を変えるときは `contract/` を先に直す。`shell.ts` を直したら `bun checks/gen-go.ts`、外枠の命令（`shell/window.go` の `Core`）を変えたら `bun run checks/bindings.ts` を動かす（`bun checks/…` だと `mygo` が見つからない）。`contract_gen.go` と `src/data/mygo.ts` は手で直さない。

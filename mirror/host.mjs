@@ -7,6 +7,7 @@
 // 入力（stdin）が閉じたら止まる（親が落ちたら、残らない）。
 // 相手の .env のファイルと、親から来た VITE_ の値は渡さない（本番の値が画面に入らないように。10番）。
 import { evidence } from "./evidence.mjs";
+import { marks } from "./marks.mjs";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
@@ -142,7 +143,8 @@ const server = await createServer({
   envDir: false,
   clearScreen: false,
   logLevel: "warn",
-  plugins: [guard(secret), ...evidence(root)],
+  // 指紋は、印を足す前の、ファイルそのままの中身から取る（先に並べた物が先に動く）
+  plugins: [guard(secret), ...evidence(root), marks(root)],
   server: { host: "127.0.0.1", port: 0, cors: false, open: false },
 }).catch((e) => fail(`Vite+ を起こせない: ${e?.message ?? e}`));
 await server.listen();
