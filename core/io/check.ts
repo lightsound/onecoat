@@ -37,6 +37,7 @@ const run = (root: string, seconds: number): Effect.Effect<string[] | null> =>
       if (code === 0) return [];
       const found = problemsOf(`${out}\n${err}`);
       // 落ちたのに問題が1つも読めないのは、確かめそのものが動かなかったとき
+      if (found.length === 0) console.error("相手のアプリの確かめを動かせない", root, `${out}\n${err}`.trim().slice(0, 1500));
       return found.length > 0 ? found : null;
     } finally {
       clearTimeout(late);
@@ -50,6 +51,8 @@ const run = (root: string, seconds: number): Effect.Effect<string[] | null> =>
 export function targetCheck(root: string, seconds = 30) {
   let base: ReadonlySet<string> | null = null;
   return {
+    /** 直す前の結果を持っているか（確かめを動かせたか） */
+    ready: () => base !== null,
     before: Effect.gen(function* () {
       const found = yield* run(root, seconds);
       base = found && new Set(found);

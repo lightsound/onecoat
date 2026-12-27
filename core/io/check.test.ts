@@ -33,6 +33,7 @@ test("見本アプリで: 元からある問題は責めず、直して増えた
   writeFileSync(file, `${first}\nexport const old: string = 1;\n`);
   const check = targetCheck(app);
   await Effect.runPromise(check.before);
+  expect(check.ready()).toBe(true);
   expect(await Effect.runPromise(check.after())).toBeNull();
   // 直しで、型の間違いが1つ増えた
   writeFileSync(file, `${first}\nexport const old: string = 1;\nexport const added: number = "x";\n`);
