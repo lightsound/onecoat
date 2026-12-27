@@ -89,3 +89,10 @@ test("何も出ていない画面は、戻すべき問題として言う", async
   expect(await page.brokenLook(["blank"])).toEqual([{ revert: true, why: "画面に何も出ていない" }]);
   page.stop();
 }, 60_000);
+test("読みにくい色の文字は、見せるだけの問題として言う", async () => {
+  const page = await open();
+  const bad = await page.brokenLook(["pale"]);
+  expect(bad.map((b) => b.revert)).toEqual([false]);
+  expect(bad[0]?.why.startsWith("文字の色が読みにくい")).toBe(true);
+  page.stop();
+}, 60_000);
