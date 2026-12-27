@@ -6,6 +6,8 @@ package main
 //   - 窓の中に、別の住所（http://127.0.0.1 と http://localhost）の画面を映せるか
 //   - その1枚をわざと固まらせたとき、ほかの1枚と、窓の画面そのものが動き続けるか（サイト分離）
 //     サイト分離を「入れない」「最初の移動の前に入れる」「映したあとに入れて読み直す」の3通りで比べる
+//   - 2枚が同じ住所のとき（本物では、1つのVite+が全部の画面を出す）と、名前だけ違う住所（a.localhost と b.localhost）のときも、
+//     1枚が固まってほかが動くか。枠の住所の決め方（mirror/host.mjs）を、この結果で決める
 //   - WebGPUが使えるか、画素のまま撮れるか
 // Onecoat本体の動きは変えない。
 
@@ -40,7 +42,22 @@ setInterval(()=>parent.postMessage("NAME","*"),100);
 addEventListener("message",e=>{if(e.data==="hang"){for(;;){}}});
 </script>`
 
-var trialOrders = []string{"off", "before", "after"}
+var trialOrders = []string{"off", "before", "after", "same", "sub"}
+
+// trialEarly は、サイト分離を最初の移動の前に入れる順番か。
+func trialEarly(order string) bool { return order == "before" || order == "same" || order == "sub" }
+
+// trialPair は、映す2枚の住所。
+func trialPair(order string, port int) (a, b string) {
+	switch order {
+	case "same": // 2枚とも同じサイト
+		return fmt.Sprintf("http://127.0.0.1:%d/a", port), fmt.Sprintf("http://127.0.0.1:%d/b", port)
+	case "sub": // 名前の頭だけ違う
+		return fmt.Sprintf("http://a.localhost:%d/a", port), fmt.Sprintf("http://b.localhost:%d/b", port)
+	}
+	// 別々のサイト（127.0.0.1 と localhost）
+	return fmt.Sprintf("http://127.0.0.1:%d/a", port), fmt.Sprintf("http://localhost:%d/b", port)
+}
 
 type trialResult struct {
 	Order    string `json:"order"`    // サイト分離をいつ入れたか
@@ -103,7 +120,10 @@ func trialReport(lines []string) string {
 		}
 		return "いいえ"
 	}
-	name := map[string]string{"off": "サイト分離を入れない（比べる相手）", "before": "最初の移動の前に入れる", "after": "映したあとに入れて、読み直す"}
+	name := map[string]string{
+		"off": "サイト分離を入れない（比べる相手）", "before": "最初の移動の前に入れる", "after": "映したあとに入れて、読み直す",
+		"same": "前に入れる。2枚とも同じ住所（127.0.0.1）", "sub": "前に入れる。名前の頭だけ違う住所（a.localhost と b.localhost）",
+	}
 	var b strings.Builder
 	b.WriteString("Onecoat の試しの結果\n")
 	for _, l := range lines {
@@ -150,11 +170,15 @@ func trialOne(order string) {
 	}
 	go func() { _ = http.Serve(ln, mux) }()
 	port := ln.Addr().(*net.TCPAddr).Port
+	// a.localhost のような名前は、IPv6の自分（::1）を指すことがある。同じ番号で、そちらでも待つ（無理なら、IPv4だけ）
+	if ln6, err := net.Listen("tcp", fmt.Sprintf("[::1]:%d", port)); err == nil {
+		go func() { _ = http.Serve(ln6, mux) }()
+	}
 
 	mygo.App.WhenReady(func() {
 		mygo.SetFrontend(fstest.MapFS{"index.html": {Data: []byte(trialHost)}})
 		opts := mygo.WindowOptions{Width: 900, Height: 560, Title: "Onecoat 試し"}
-		if order != "before" {
+		if !trialEarly(order) {
 			opts.URL = "/"
 		}
 		w := mygo.NewWindow(opts)
@@ -224,7 +248,7 @@ func trialReady(p *mygo.Page) bool {
 func trialRun(w *mygo.Window, order string, port int) {
 	p := w.Page()
 	r := trialResult{Order: order, Set: "-"}
-	if order == "before" {
+	if trialEarly(order) {
 		r.Set = trialSet(p)
 		if err := p.LoadURL("/"); err != nil {
 			r.Note = "窓の画面を開けない: " + err.Error()
@@ -247,8 +271,8 @@ func trialRun(w *mygo.Window, order string, port int) {
 	if s, ok := evalIn(p, 5*time.Second, `return navigator.gpu ? ((await navigator.gpu.requestAdapter()) ? "webgpu" : "no-adapter") : "none"`); ok {
 		r.GPU = s
 	}
-	// 2枚は、別々のサイト（127.0.0.1 と localhost）にする。同じサイトだと、分離しても同じ箱に入る
-	start := fmt.Sprintf(`window.start("http://127.0.0.1:%d/a","http://localhost:%d/b"); return "ok"`, port, port)
+	ua, ub := trialPair(order, port)
+	start := fmt.Sprintf(`window.start(%q,%q); return "ok"`, ua, ub)
 	if _, ok := evalIn(p, 5*time.Second, start); !ok {
 		r.Note = "映す命令が通らない"
 		trialEnd(r)
