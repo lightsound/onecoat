@@ -33,7 +33,7 @@ export function writeLook(find: () => Frame | null, n: number, want?: { file: st
     };
     const on = (e: MessageEvent<unknown>) => {
       if (e.source === null || (e.source as unknown) !== find()) return;
-      const m = e.data as { t?: unknown; n?: unknown; bad?: unknown; ev?: Record<string, unknown> | null } | null;
+      const m = e.data as { t?: unknown; n?: unknown; bad?: unknown; err?: unknown; ev?: Record<string, unknown> | null } | null;
       if (!m || typeof m !== "object") return;
       // 動き出した。描き終わるのを少し待ってから聞く
       if (m.t === "ev") {
@@ -45,7 +45,8 @@ export function writeLook(find: () => Frame | null, n: number, want?: { file: st
         asked = true;
         setTimeout(() => post({ t: "look", n }), 300);
       }
-      if (m.t === "looked" && m.n === n) end(readBad(m.bad));
+      // 枠の中で調べるコードが転んだら、その言葉を理由として返す
+      if (m.t === "looked" && m.n === n) end(typeof m.err === "string" ? `threw-${m.err}` : readBad(m.bad));
     };
     const late = setTimeout(
       () =>

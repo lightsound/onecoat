@@ -182,7 +182,12 @@ const main = Effect.gen(function* () {
           };
           console.error(
             "見た目の確かめができない:",
-            why[m.cannot] ?? (m.cannot.startsWith("stale-") ? `枠が新しいコードを映さない（古いコードを名乗った回数 ${m.cannot.slice(6)}）` : m.cannot),
+            why[m.cannot] ??
+              (m.cannot.startsWith("threw-")
+                ? `枠の中の調べるコードが転んだ: ${m.cannot.slice(6)}`
+                : m.cannot.startsWith("stale-")
+                  ? `枠が新しいコードを映さない（古いコードを名乗った回数 ${m.cannot.slice(6)}）`
+                  : m.cannot),
           );
         }
         waiting.get(m.n)?.(m.cannot === undefined ? m.bad : null);

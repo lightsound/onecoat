@@ -22,7 +22,7 @@ const hit=document.elementFromPoint(x,y);
 if(hit&&!e.contains(hit)&&!hit.contains(e)&&!(hit.closest("label")&&hit.closest("label").contains(e)))add(true,"押せない（上に別の物が重なっている）: "+name(e))}
 return bad};
 addEventListener("message",e=>{const m=e.data;if(e.source!==parent||!m||typeof m!=="object"||m.t!=="look")return;
-let done=0;const go=()=>{if(done)return;done=1;parent.postMessage({t:"looked",n:m.n,bad:look()},"*")};
+let done=0;const go=()=>{if(done)return;done=1;let bad=[],err;try{bad=look()}catch(x){err=String(x&&x.message||x).slice(0,200)}parent.postMessage({t:"looked",n:m.n,bad,err},"*")};
 requestAnimationFrame(()=>requestAnimationFrame(go));setTimeout(go,250)});})();`;
 
 /** Viteに差す部品。枠の先頭に、上のコードを入れる */
