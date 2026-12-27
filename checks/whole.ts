@@ -23,12 +23,13 @@ const go = (cmd: string[], env: Record<string, string> = {}) => {
           l.startsWith("守り") ||
           l.startsWith("使い回し") ||
           l.startsWith("枠") ||
-          l.startsWith("止める"),
+          l.startsWith("止める") ||
+          l.startsWith("状態"),
       );
     if (told.length > 0) console.log(told.join("\n"));
     return;
   }
-  console.error(cmd.join(" "), "\n", r.stdout.toString().slice(0, 3000), r.stderr.toString().slice(0, 3000));
+  console.error(cmd.join(" "), "\n", r.stdout.toString().slice(-3000), r.stderr.toString().slice(0, 3000));
   process.exit(1);
 };
 go(["vp", "build", "--logLevel", "error"]);

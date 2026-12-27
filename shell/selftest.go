@@ -112,6 +112,10 @@ func selftest(w *mygo.Window, loaded <-chan struct{}, stop *mygo.Window) {
 			fmt.Println("枠の絵（Mac、まだ写らない）:", why)
 		}
 		if file := os.Getenv("SELFTEST_EDIT"); file != "" {
+			if why := stateKept(w, filepath.Join(filepath.Dir(file), "Part.tsx"), n); why != "" {
+				fmt.Println("通しでだめ:", why)
+				os.Exit(1)
+			}
 			if why := editShows(w, file, n); why != "" {
 				fmt.Println("通しでだめ:", why)
 				os.Exit(1)
@@ -443,4 +447,57 @@ func stopWhenFrozen(w, stop *mygo.Window) string {
 	}
 	fmt.Println("止める: キャンバスを", frozen, "固まらせている間に、押してから", strings.TrimPrefix(pressed, "ok "), "ミリ秒で止まった")
 	return ""
+}
+
+// frameStates は、枠に word を言い、返ってきた状態の知らせを集める（同じ知らせは1つにまとめ、枚数を数える）。
+func frameStates(w *mygo.Window, word string) (map[string]float64, error) {
+	said, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(`
+const got={};const on=(e)=>{if(typeof e.data==="string"&&e.data.startsWith("fixture-state "))got[e.data.slice(14)]=(got[e.data.slice(14)]||0)+1};addEventListener("message",on);
+for(const f of document.querySelectorAll("iframe"))f.contentWindow?.postMessage(%q,"*");
+await new Promise(r=>setTimeout(r,400));removeEventListener("message",on);return JSON.stringify(got)`, word))
+	if err != nil {
+		return nil, err
+	}
+	got := map[string]float64{}
+	return got, json.Unmarshal([]byte(said), &got)
+}
+
+// stateKept は、部品を1つ直して保存したあとに、画面の状態がどこまで残るかを測る（C-5。設計メモで最後まで決まっていない点）。
+// 直す部品の中の数と入力、開いた欄、直さない隣の部品の数を先に作り、直したあとに読む。
+// 残り方は測って出すだけで、合否にしない。落とすのは、状態を作れない、直しても枠が変わらない、のどちらか。
+func stateKept(w *mygo.Window, file string, n float64) string {
+	const made = "part:part-v1 inner:2 side:4 typed:abc open:true"
+	before, err := frameStates(w, "fixture-state-set")
+	if err != nil || before[made] < n {
+		return fmt.Sprint("状態: 直す前の状態を作れない ", before, err)
+	}
+	code, err := os.ReadFile(file)
+	if err != nil || !bytes.Contains(code, []byte("part-v1")) {
+		return fmt.Sprint("状態: 直す部品を読めない ", err)
+	}
+	if err := os.WriteFile(file, bytes.Replace(code, []byte("part-v1"), []byte("part-v2"), 1), 0o600); err != nil {
+		return "状態: 直した部品を書けない: " + err.Error()
+	}
+	var after map[string]float64
+	for start := time.Now(); time.Since(start) < 20*time.Second; {
+		after, err = frameStates(w, "fixture-state-ask")
+		if err != nil {
+			return "状態: 直したあとの状態を聞けない: " + err.Error()
+		}
+		changed := 0.0
+		for said, frames := range after {
+			if strings.HasPrefix(said, "part:part-v2 ") {
+				changed += frames
+			}
+		}
+		if changed >= n {
+			kinds := make([]string, 0, len(after))
+			for said := range after {
+				kinds = append(kinds, strings.TrimPrefix(said, "part:part-v2 "))
+			}
+			fmt.Printf("状態: 部品を直す前は inner:2 side:4 typed:abc open:true。直したあとは、%v枚とも %s\n", n, strings.Join(kinds, " / "))
+			return ""
+		}
+	}
+	return fmt.Sprint("状態: 部品を直して保存しても、枠が変わらない ", after)
 }

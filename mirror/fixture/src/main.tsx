@@ -1,5 +1,7 @@
 // 確かめ用の、いちばん小さなアプリ。mirror/host.mjs が外から起こせるかを見るだけ
 import { render } from "@solidjs/web";
+import { Part } from "./Part";
+import { Side } from "./Side";
 import "./style.css";
 const root = document.querySelector("#app");
 // 動いていることを、親の窓に知らせ続ける（本物の窓の確かめが聞く）
@@ -32,5 +34,38 @@ addEventListener("message", (e) => {
   });
   parent.postMessage(`fixture-escape-tried ${tried.join(" ")}`, "*");
 });
+// 親に言われたら、画面の状態を作る、または今の状態を知らせる（直したあとに状態が残るかの確かめ。C-5）
+const press = (id: string, times: number) => {
+  for (let i = 0; i < times; i++) document.querySelector<HTMLButtonElement>(`#${id}`)?.click();
+};
+addEventListener("message", (e) => {
+  if (e.source !== parent) return;
+  if (e.data === "fixture-state-set") {
+    press("inner", 2);
+    press("side", 4);
+    const typed = document.querySelector<HTMLInputElement>("#typed");
+    if (typed) typed.value = "abc";
+    document.querySelector<HTMLDetailsElement>("#open")?.setAttribute("open", "");
+  }
+  if (e.data === "fixture-state-set" || e.data === "fixture-state-ask") {
+    // 押した結果が画面に出るのは少しあと。待ってから読む
+    setTimeout(() => {
+      const text = (id: string) => document.querySelector(`#${id}`)?.textContent ?? "?";
+      const typed = document.querySelector<HTMLInputElement>("#typed")?.value ?? "?";
+      const open = document.querySelector<HTMLDetailsElement>("#open")?.open ?? false;
+      parent.postMessage(`fixture-state part:${text("part")} inner:${text("inner")} side:${text("side")} typed:${typed} open:${String(open)}`, "*");
+    }, 100);
+  }
+});
 const value: unknown = import.meta.env.VITE_FIXTURE_VALUE;
-if (root) render(() => <p>fixture {typeof value === "string" ? value : "none"}</p>, root);
+if (root)
+  render(
+    () => (
+      <>
+        <p>fixture {typeof value === "string" ? value : "none"}</p>
+        <Part />
+        <Side />
+      </>
+    ),
+    root,
+  );
