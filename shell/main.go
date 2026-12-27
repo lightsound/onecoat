@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 
 	"github.com/egoist/mygo"
 	"onecoat/shell/carry"
@@ -92,8 +93,14 @@ func main() {
 		core.mirror.start(os.Getenv("MIRROR"))
 		// 1枚が固まってもほかを守る仕組みを、最初の移動の前に入れる（Macだけ。効くかは shell/trial.go の試しで見る）
 		w := mygo.NewWindow(mygo.WindowOptions{Width: 1200, Height: 800})
-		fmt.Println("サイト分離:", siteIsolation(w.Page().NativeHandle()))
+		set := siteIsolation(w.Page().NativeHandle())
+		fmt.Println("サイト分離:", set)
 		if os.Getenv("SELFTEST") != "" {
+			// Macで入らなくなったら、自動の確かめを落とす（気づかないまま、1枚が固まると全部固まる形に戻らないように）
+			if runtime.GOOS == "darwin" && set != "on" {
+				fmt.Println("通しでだめ: サイト分離が入らない（" + set + "）")
+				os.Exit(1)
+			}
 			// 読み込みが終わった知らせを、最初の移動の前から聞いておく
 			loaded := make(chan struct{}, 16)
 			w.Page().OnDidFinishLoad(func() { loaded <- struct{}{} })
