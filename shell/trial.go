@@ -12,13 +12,18 @@ package main
 // Onecoat本体の動きは変えない。
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing/fstest"
 	"time"
@@ -37,7 +42,8 @@ window.hang=()=>{document.querySelector("iframe").contentWindow.postMessage("han
 </script>`
 
 // 映される画面。0.1秒ごとに親へ知らせ、"hang" が届いたら固まる
-const trialFrame = `<!doctype html><meta charset="utf-8"><body style="font:14px system-ui">映した画面 NAME<script>
+// 絵に写ったかを色で見分けられるよう、a は赤、b は青にする（NAME と COLOR を入れ替えて使う）
+const trialFrame = `<!doctype html><meta charset="utf-8"><body style="font:14px system-ui;margin:0;background:COLOR">映した画面 NAME<script>
 setInterval(()=>parent.postMessage("NAME","*"),100);
 addEventListener("message",e=>{if(e.data==="hang"){for(;;){}}});
 </script>`
@@ -68,6 +74,7 @@ type trialResult struct {
 	Hung     bool   `json:"hung"`     // 固まらせた1枚が、本当に止まったか
 	GPU      string `json:"gpu"`      // webgpu / no-adapter / none
 	Pixels   string `json:"pixels"`   // 画素のまま撮った結果
+	Shots    string `json:"shots"`    // 3つの撮り方で、枠の中（赤と青）が写った画素の数
 	Note     string `json:"note"`
 }
 
@@ -146,6 +153,9 @@ func trialReport(lines []string) string {
 		if r.GPU != "" {
 			fmt.Fprintf(&b, "  WebGPU: %s\n", r.GPU)
 		}
+		if r.Shots != "" {
+			fmt.Fprintf(&b, "  枠の中が絵に写るか（赤と青の画素の数）: %s\n", r.Shots)
+		}
 		if r.Pixels != "" {
 			fmt.Fprintf(&b, "  画素のまま撮る: %s\n", r.Pixels)
 		}
@@ -165,7 +175,8 @@ func trialOne(order string) {
 	for _, n := range []string{"a", "b"} {
 		mux.HandleFunc("/"+n, func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = w.Write([]byte(strings.ReplaceAll(trialFrame, "NAME", n)))
+			color := map[string]string{"a": "#d02020", "b": "#2040d0"}[n]
+			_, _ = w.Write([]byte(strings.ReplaceAll(strings.ReplaceAll(trialFrame, "NAME", n), "COLOR", color)))
 		})
 	}
 	go func() { _ = http.Serve(ln, mux) }()
@@ -291,6 +302,9 @@ func trialRun(w *mygo.Window, order string, port int) {
 	if order == "off" {
 		r.Pixels = trialPixels(p)
 	}
+	if order == "off" || order == "sub" {
+		r.Shots = trialShots(w)
+	}
 	// 返事は待たない。分離が効いていないと、この命令の返事ごと窓の画面が固まる
 	evalIn(p, time.Second, `window.hang(); return "ok"`)
 	time.Sleep(1500 * time.Millisecond)
@@ -301,6 +315,81 @@ func trialRun(w *mygo.Window, order string, port int) {
 	r.PeerLive = r.HostLive && b2 > b1
 	r.Hung = !r.HostLive || a2 == a1
 	trialEnd(r)
+}
+
+// countColors は、絵の中の、赤い枠（a）と青い枠（b）の色の画素を数える。
+func countColors(img image.Image) (red, blue int) {
+	bd := img.Bounds()
+	for y := bd.Min.Y; y < bd.Max.Y; y++ {
+		for x := bd.Min.X; x < bd.Max.X; x++ {
+			r, g, b, _ := img.At(x, y).RGBA()
+			switch {
+			case r>>8 > 170 && g>>8 < 90 && b>>8 < 90:
+				red++
+			case b>>8 > 170 && r>>8 < 90 && g>>8 < 120:
+				blue++
+			}
+		}
+	}
+	return red, blue
+}
+
+func countPNG(data []byte, err error) string {
+	if err != nil {
+		return "撮れない: " + err.Error()
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return "読めない: " + err.Error()
+	}
+	red, blue := countColors(img)
+	return fmt.Sprintf("赤 %d 青 %d（全体 %d×%d）", red, blue, img.Bounds().Dx(), img.Bounds().Dy())
+}
+
+// trialShots は、枠の中（別の箱で動く画面）が絵に写るかを、3つの撮り方で見る。
+// 窓の絵（MyGoの CapturePage）、画素のまま（Onecoat自身の capturePixels）、画面全体（Macの screencapture。人の目に見えている物に近い）。
+func trialShots(w *mygo.Window) string {
+	said := "窓の絵: " + countPNG(w.CapturePage())
+	type raw struct {
+		pix  []byte
+		w, h int
+		err  error
+	}
+	got := make(chan raw, 1)
+	mygo.RunOnMain(func() {
+		capturePixels(w.Page().NativeHandle(), 720, func(pix []byte, pw, ph int, err error) { got <- raw{pix, pw, ph, err} })
+	})
+	select {
+	case s := <-got:
+		if s.err != nil {
+			said += " / 画素のまま: 撮れない " + s.err.Error()
+			break
+		}
+		// 色の並びは BGRA か RGBA。どちらでも、赤と青が入れ替わるだけなので、合わせた数を出す
+		n := 0
+		for i := 0; i+3 < len(s.pix); i += 4 {
+			x, g, z := s.pix[i], s.pix[i+1], s.pix[i+2]
+			if g < 120 && ((x > 170 && z < 90) || (z > 170 && x < 90)) {
+				n++
+			}
+		}
+		said += fmt.Sprintf(" / 画素のまま: 赤と青 %d（全体 %d×%d）", n, s.w, s.h)
+	case <-time.After(5 * time.Second):
+		said += " / 画素のまま: 返事が無い"
+	}
+	if runtime.GOOS == "darwin" {
+		file := filepath.Join(os.TempDir(), fmt.Sprintf("onecoat-try-%d.png", os.Getpid()))
+		out, err := exec.Command("screencapture", "-x", file).CombinedOutput()
+		if err != nil {
+			said += " / 画面全体: 撮れない " + lastBytes(out, 120) + " " + err.Error()
+		} else {
+			said += " / 画面全体: " + countPNG(os.ReadFile(file))
+			if err := os.Remove(file); err != nil {
+				said += "（片づけられない）"
+			}
+		}
+	}
+	return said
 }
 
 // trialPixels は、画素のまま撮れるかと、かかった時間を見る。
