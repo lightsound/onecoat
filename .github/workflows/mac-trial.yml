@@ -41,10 +41,16 @@ jobs:
       - name: 試しを動かす
         run: |
           echo "::notice title=mac::$(sw_vers -productVersion) $(uname -m) $(sysctl -n machdep.cpu.brand_string)"
-          TRIAL_OUT="${RUNNER_TEMP}/trial.txt" "${RUNNER_TEMP}/onecoat-try" --try || echo "::notice title=trial-exit::試しが途中で止まった"
+          # 結果は先に全部出し、試しが「だめ」（終わりの番号が0以外）なら、最後にこの確かめを落とす
+          code=0
+          TRIAL_OUT="${RUNNER_TEMP}/trial.txt" "${RUNNER_TEMP}/onecoat-try" --try || code=$?
           if [ -f "${RUNNER_TEMP}/trial.txt" ]; then
             grep '^{' "${RUNNER_TEMP}/trial.txt" | while IFS= read -r line; do echo "::notice title=trial::${line}"; done
             cat "${RUNNER_TEMP}/trial.txt" >> "${GITHUB_STEP_SUMMARY}"
           else
             echo "::notice title=trial::結果のファイルが無い"
+          fi
+          if [ "${code}" != "0" ]; then
+            echo "::error title=trial::試しがだめで終わった（終わりの番号 ${code}）。1枚が固まってもほかを守る仕組みが効いていないか、試しが途中で止まった"
+            exit "${code}"
           fi
