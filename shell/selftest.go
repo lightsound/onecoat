@@ -95,6 +95,7 @@ func selftest(w *mygo.Window, loaded <-chan struct{}) {
 		if why != "" {
 			fmt.Println("通しでだめ:", why)
 			fmt.Println(frameClues(w))
+			fmt.Println(frameAlive(w))
 			os.Exit(1)
 		}
 		fmt.Println("枠:", n, "枚")
@@ -170,6 +171,14 @@ func frameClues(w *mygo.Window) string {
 		said += fmt.Sprint(" / ", ip, " ", res.StatusCode)
 	}
 	return said
+}
+
+// frameAlive は、枠の中のアプリが動いているか（知らせを送ってくるか）を2秒聞く。絵に出ないときの手がかり。
+func frameAlive(w *mygo.Window) string {
+	heard, err := mygo.EvalAs[float64](w.Page(), `
+const from=new Set();const on=(e)=>{if(e.data==="fixture-alive")from.add(e.source)};addEventListener("message",on);
+await new Promise(r=>setTimeout(r,2000));removeEventListener("message",on);return from.size`)
+	return fmt.Sprint("手がかり: 知らせを送ってきた枠の数 ", heard, " ", err)
 }
 
 // framesShow は、1枚目と2枚目の枠の真ん中に、確かめ用アプリの色（緑）が出ているかを見る。
