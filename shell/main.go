@@ -95,6 +95,10 @@ func main() {
 		w := mygo.NewWindow(mygo.WindowOptions{Width: 1200, Height: 800})
 		set := siteIsolation(w.Page().NativeHandle())
 		fmt.Println("サイト分離:", set)
+		// 止めるボタンの窓。キャンバスの窓とは別の画面枠なので、キャンバスが固まっても押せる（2番）。
+		// 小さく、いつも手前に置く。自分だけでは閉じられず、キャンバスの窓を閉じると一緒に閉じる
+		stop := mygo.NewWindow(mygo.WindowOptions{Title: "Onecoat 止める", Width: 240, Height: 130, UseContentSize: true, Position: &mygo.Point{X: 40, Y: 60}, AlwaysOnTop: true, DisableResize: true, DisableClose: true, DisableMaximize: true, DisableFullScreen: true})
+		w.OnClosed(func() { mygo.App.Quit() })
 		if os.Getenv("SELFTEST") != "" {
 			// Macで入らなくなったら、自動の確かめを落とす（気づかないまま、1枚が固まると全部固まる形に戻らないように）
 			if runtime.GOOS == "darwin" && set != "on" {
@@ -104,9 +108,12 @@ func main() {
 			// 読み込みが終わった知らせを、最初の移動の前から聞いておく
 			loaded := make(chan struct{}, 16)
 			w.Page().OnDidFinishLoad(func() { loaded <- struct{}{} })
-			go selftest(w, loaded)
+			go selftest(w, loaded, stop)
 		}
 		if err := w.Page().LoadURL("/"); err != nil {
+			log.Fatal(err)
+		}
+		if err := stop.Page().LoadURL("/?window=stop"); err != nil {
 			log.Fatal(err)
 		}
 	})

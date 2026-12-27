@@ -16,7 +16,15 @@ const go = (cmd: string[], env: Record<string, string> = {}) => {
     const told = r.stdout
       .toString()
       .split("\n")
-      .filter((l) => l.startsWith("直して保存してから") || l.startsWith("指紋") || l.startsWith("守り") || l.startsWith("使い回し") || l.startsWith("枠"));
+      .filter(
+        (l) =>
+          l.startsWith("直して保存してから") ||
+          l.startsWith("指紋") ||
+          l.startsWith("守り") ||
+          l.startsWith("使い回し") ||
+          l.startsWith("枠") ||
+          l.startsWith("止める"),
+      );
     if (told.length > 0) console.log(told.join("\n"));
     return;
   }

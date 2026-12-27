@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Run } from "../../contract/page";
-import { frameUrl, toAsk, toCells } from "./rules";
+import { frameUrl, running, toAsk, toCells } from "./rules";
 test("同じ記録からは、同じ物を返す（画面が行を作り直さない）", () => {
   const run: Run = { id: "x", asked: "a", state: "done", said: "s", screens: [] };
   expect(toAsk(run)).toBe(toAsk(run));
@@ -30,4 +30,9 @@ test("映すアプリがあれば道ごとに1枚、無ければ見本を40枚�
   expect(toCells(null)).toHaveLength(40);
   expect(toCells([])).toHaveLength(40);
   expect(toCells(Array.from({ length: 9 }, () => "/"))[8]).toEqual({ id: "s8", x: 0, y: 1000, path: "/" });
+});
+test("動いている仕事は、考え中と確認中だけ", () => {
+  const run = (id: string, state: Run["state"]): Run => ({ id, asked: "a", state, said: "", screens: [] });
+  expect(running([run("a", "thinking"), run("b", "done"), run("c", "checking"), run("d", "undone"), run("e", "failed")])).toEqual(["a", "c"]);
+  expect(running([])).toEqual([]);
 });
