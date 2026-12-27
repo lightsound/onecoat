@@ -21,12 +21,12 @@ test("戻すべき問題が無ければ、見せるだけの問題として言�
   await run(look.before("/a"));
   expect(await run(look.after("/a", want))).toEqual({ revert: false, why: wide.why });
 });
-test("調べられなかったとき、直す前を覚えていない画面では、何も言わない", async () => {
+test("調べられなかったとき、直す前を覚えていない画面では、調べられなかったと言う", async () => {
   const none = fake([null, [dead]]);
   await run(none.before("/a"));
-  expect(await run(none.after("/a", want))).toBeNull();
+  expect(await run(none.after("/a", want))).toBe("cannot");
   // 直す前を覚えていない画面は、聞きもしない
   const other = fake([[], [dead]]);
   await run(other.before("/a"));
-  expect(await run(other.after("/b", want))).toBeNull();
+  expect(await run(other.after("/b", want))).toBe("cannot");
 });

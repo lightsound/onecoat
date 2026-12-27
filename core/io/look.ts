@@ -17,14 +17,14 @@ export function screenLook(ask: (path: string, seconds: number, want?: Want) => 
         if (found === null) base.delete(path);
         else base.set(path, new Set(found.map((b) => b.why)));
       }),
-    /** 書いたあとに調べる。増えた問題のうち、戻すべき物があればそれを、無ければ見せるだけの物を返す */
-    after: (path: string, want: Want): Effect.Effect<Problem | null> =>
+    /** 書いたあとに調べる。調べられなければ "cannot"。増えた問題のうち、戻すべき物があればそれを、無ければ見せるだけの物を返す */
+    after: (path: string, want: Want): Effect.Effect<Problem | null | "cannot"> =>
       Effect.gen(function* () {
         const had = base.get(path);
         // 直す前を覚えていない画面は、比べられないので調べない
-        if (had === undefined) return null;
+        if (had === undefined) return "cannot";
         const found = yield* ask(path, 20, want);
-        if (found === null) return null;
+        if (found === null) return "cannot";
         const added = found.filter((b) => !had.has(b.why));
         const worst = added.filter((b) => b.revert);
         if (worst.length === 0) base.set(path, new Set(found.map((b) => b.why)));

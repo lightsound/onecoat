@@ -118,6 +118,8 @@ const main = Effect.gen(function* () {
         happen({ is: "checked", id, ok: true });
         return;
       }
+      // 見た目の確かめができなかったら true（画面に、そのことを出す）
+      let unlooked = false;
       const out = yield* Fix.attempt(
         {
           edits: fix.edits,
@@ -138,10 +140,11 @@ const main = Effect.gen(function* () {
           check: () =>
             Effect.gen(function* () {
               const code = yield* fix.check.after();
-              if (code?.revert || !at.path) return code;
+              if (code?.revert) return code;
               const now = fix.files.read(at.file);
-              if (now === null) return code;
-              return (yield* look.after(at.path, { file: at.file, print: Fix.printOf(now) })) ?? code;
+              const seen = at.path && now !== null ? yield* look.after(at.path, { file: at.file, print: Fix.printOf(now) }) : "cannot";
+              unlooked = seen === "cannot";
+              return seen === "cannot" ? code : (seen ?? code);
             }),
           written: (a) => {
             wrote.set(id, at.file);
@@ -155,7 +158,7 @@ const main = Effect.gen(function* () {
       );
       if (out.is === "done") {
         if (out.noticed !== null) happen({ is: "answered", id, said: `${out.said}\n\n確かめで気づいたこと: ${out.noticed}`, screens: out.screens });
-        happen({ is: "checked", id, ok: true });
+        happen({ is: "checked", id, ok: true, unlooked });
         return;
       }
       // 直せなかった。コードは変わっていない

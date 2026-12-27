@@ -39,6 +39,9 @@ export default function Side(props: {
               <Show when={a.state === "done"}>
                 <Button onClick={() => props.onUndo(a.id)}>{t().undo}</Button>
               </Show>
+              <Show when={a.unlooked}>
+                <Hint>{t().unlooked}</Hint>
+              </Show>
               <Show when={a.kept}>
                 <Hint tone="alert">{t().kept}</Hint>
               </Show>
