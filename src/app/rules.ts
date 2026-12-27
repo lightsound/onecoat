@@ -10,6 +10,8 @@ export function toCells(paths: readonly string[] | null): { id: string; x: numbe
   const list = paths && paths.length > 0 ? paths : Array.from({ length: 40 }, () => "/");
   return list.map((path, i) => ({ id: `s${i}`, x: (i % 8) * 1400, y: Math.floor(i / 8) * 1000, path }));
 }
+/** 動いている仕事（考え中と確認中）の名前 */
+export const running = (runs: readonly Run[]): string[] => runs.filter((r) => r.state === "thinking" || r.state === "checking").map((r) => r.id);
 const made = new WeakMap<Run, Ask>();
 /** 同じ記録からは、同じ物を返す（変わっていない行を、画面が作り直さないように） */
 export const toAsk = (r: Run): Ask => {

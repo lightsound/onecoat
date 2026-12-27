@@ -102,5 +102,8 @@ func (c *Core) Open(gone <-chan struct{}, p Page) error {
 	return nil
 }
 
+// Stop は、動いている仕事を1つ止めるよう本体に言う（止めるボタンの窓から。画面の言葉の道を通らない）。
+func (c *Core) Stop(run string) error { return c.send(NewToCoreStop(run)) }
+
 // Up は画面の言葉を本体へ運ぶ。
 func (c *Core) Up(page int, body string) error { return c.send(NewToCorePage(page, body)) }

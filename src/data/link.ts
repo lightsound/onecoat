@@ -38,5 +38,7 @@ export const writeAsk = (text: string) => {
 export const writeUndo = (id: string) => {
   copy.undo(id);
 };
+/** 動いている仕事を1つ止める（止めるボタンの窓から。外枠が本体へ直接言う） */
+export const writeStop = (id: string) => Core.stop(id);
 export const writeLink = (href: string) => Core.browse(href);
 export const writeNote = (what: string) => Core.note(what);

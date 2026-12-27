@@ -37,7 +37,7 @@ return "開き直すと消える "+document.body.innerText;`
 
 // selftest は、本物の窓で頼み、返事、「戻す」、開き直しを1回通す。だめなら終了コード1。
 // 読み込みの途中で画面に聞くと、Macでは「答える前にページが移った」で落ちる。読み込みが終わるのを待ってから聞く。
-func selftest(w *mygo.Window, loaded <-chan struct{}) {
+func selftest(w *mygo.Window, loaded <-chan struct{}, stop *mygo.Window) {
 	for _, js := range []string{ask, again} {
 		if !waitLoaded(w, loaded) {
 			fmt.Println("通しでだめ: 画面の読み込みが終わらない")
@@ -142,6 +142,10 @@ func selftest(w *mygo.Window, loaded <-chan struct{}) {
 			fmt.Println("絵を残せない:", err)
 			os.Exit(1)
 		}
+	}
+	if why := stopWhenFrozen(w, stop); why != "" {
+		fmt.Println("通しでだめ:", why)
+		os.Exit(1)
 	}
 	fmt.Println("通しOK")
 	mygo.App.Quit()
@@ -381,5 +385,62 @@ func framesShow(shot []byte, wide float64) string {
 			return fmt.Sprintf("%d枚目の枠に、映したアプリの画面が出ていない（色 %d,%d,%d）", i+1, r>>8, g>>8, b>>8)
 		}
 	}
+	return ""
+}
+
+const askSlow = `
+const area=document.querySelector("textarea"); if(!area) return "欄がない";
+Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(area,"ゆっくり直して");area.dispatchEvent(new InputEvent("input",{bubbles:true}));
+await new Promise(r=>setTimeout(r,30)); document.querySelector("form button").click();
+for(let i=0;i<200;i++){if([...document.querySelectorAll("article")].some(a=>a.innerText.includes("ゆっくり")))return "ok";await new Promise(r=>setTimeout(r,25))}
+return "頼みが出ない";`
+
+// freeze は、答えを返したすぐあとに、キャンバスの窓を固まらせる（%d ミリ秒、何もできなくする）。
+const freeze = `setTimeout(()=>{const t=Date.now();while(Date.now()-t<%d){}},50);return "ok";`
+
+const stopPress = `
+const until=async(f)=>{for(let i=0;i<200;i++){const v=f();if(v)return v;await new Promise(r=>setTimeout(r,25))}return null};
+const note=()=>document.querySelector('[role="status"]')?.textContent??"";
+if(!await until(()=>/1/.test(note()))) return "動いている仕事が見えない: "+note();
+const t=Date.now(); document.querySelector("button").click();
+if(!await until(()=>!/[0-9]/.test(note()))) return "止まらない: "+note();
+return "ok "+(Date.now()-t);`
+
+const stopped = `
+const mine=()=>[...document.querySelectorAll("article")].find(a=>a.innerText.includes("ゆっくり"))?.innerText??"";
+for(let i=0;i<200;i++){if(mine().includes("戻しました"))break;await new Promise(r=>setTimeout(r,25))}
+return mine().includes("戻しました")&&!mine().includes("を直しました")?"ok":"止めたのに、戻したことになっていない: "+mine();`
+
+// stopWhenFrozen は、キャンバスの窓が固まっている間に、止めるボタンの窓で止められるかを見る。
+// にせのAIに30秒かかる頼みをし、キャンバスの窓を6秒固まらせ、その間に止めるボタンを押す。6秒より早く止まれば、固まっていても押せた。
+func stopWhenFrozen(w, stop *mygo.Window) string {
+	const frozen = 6 * time.Second
+	if v, err := mygo.EvalAs[string](w.Page(), askSlow); err != nil || v != "ok" {
+		return fmt.Sprint("止める: 頼めない ", v, err)
+	}
+	if v, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(freeze, frozen.Milliseconds())); err != nil || v != "ok" {
+		return fmt.Sprint("止める: 固まらせられない ", v, err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	// SHOT_STOP があれば、止めるボタンの窓の絵を残す（人に見せる絵。確かめには使わない）
+	if to := os.Getenv("SHOT_STOP"); to != "" {
+		if shot, err := stop.CapturePage(); err == nil {
+			_ = os.WriteFile(to, shot, 0o600)
+		}
+	}
+	from := time.Now()
+	pressed, err := mygo.EvalAs[string](stop.Page(), stopPress)
+	took := time.Since(from)
+	if err != nil || !strings.HasPrefix(pressed, "ok") {
+		return fmt.Sprint("止める: ", pressed, err)
+	}
+	if took > frozen-time.Second {
+		return fmt.Sprint("止める: キャンバスが固まっている間に止まらなかった（", took.Round(time.Millisecond), "）")
+	}
+	// 固まりが解けたあと、キャンバスの窓でも「戻しました」になっている（遅れて「直しました」にならない）
+	if v, err := mygo.EvalAs[string](w.Page(), stopped); err != nil || v != "ok" {
+		return fmt.Sprint("止める: ", v, err)
+	}
+	fmt.Println("止める: キャンバスを", frozen, "固まらせている間に、押してから", strings.TrimPrefix(pressed, "ok "), "ミリ秒で止まった")
 	return ""
 }

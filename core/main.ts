@@ -64,6 +64,8 @@ const main = Effect.gen(function* () {
       case "ping":
         return send({ t: "pong", n: m.n });
       case "stop":
+        // 動いている仕事そのものを止めてから、戻したことにする（止めたあとに、遅れて「直しました」にならないように）
+        start(`stop ${m.run}`, FiberMap.remove(jobs, m.run));
         happen({ is: "undone", id: m.run });
         return send({ t: "stopped", run: m.run, reason: "asked" });
       case "page":

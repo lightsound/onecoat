@@ -28,6 +28,8 @@ export const Core = {
   note: bind<[string], void>("Core.Note", (what: string) => [what]),
   /** Open は画面をつなぐ。最初の1通は、その画面の番号。 */
   open: bind<[Channel<string>], void>("Core.Open", (lines: Channel<string>) => [lines]),
+  /** Stop は、動いている仕事を1つ止める。止めるボタンの窓（別の画面枠）が呼ぶ（2番、15番）。 */
+  stop: bind<[string], void>("Core.Stop", (run: string) => [run]),
   /** Up は画面の言葉を本体へ運ぶ。 */
   up: bind<[number, string], void>("Core.Up", (page: number, body: string) => [page, body]),
 } as const;

@@ -24,6 +24,9 @@ func (c *Core) Open(ctx context.Context, lines *mygo.Channel[string]) error {
 // Up は画面の言葉を本体へ運ぶ。
 func (c *Core) Up(page int, body string) error { return c.carry.Up(page, body) }
 
+// Stop は、動いている仕事を1つ止める。止めるボタンの窓（別の画面枠）が呼ぶ（2番、15番）。
+func (c *Core) Stop(run string) error { return c.carry.Stop(run) }
+
 // Mirror は、映すアプリの住所の材料を返す。起きるまで待つ。
 func (c *Core) Mirror(ctx context.Context) (Mirror, error) { return c.mirror.wait(ctx.Done()) }
 
