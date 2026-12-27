@@ -4,8 +4,6 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import classRules from "./class-rules.mjs";
-import uiRules from "./ui-rules.mjs";
 
 type Case = {
   rule: string; // 「検査の名前/決まりの名前」
@@ -511,7 +509,10 @@ type Found = { message: string; code: string; filename: string };
 let found: Found[] = [];
 let dir = "";
 const root = path.join(import.meta.dir, "..");
-const plugins = [uiRules, classRules];
+// 決まりの名前の一覧は、検査のファイル自身から読む（決まりを足してテストを忘れると、最後のテストが落ちる）
+type Plugin = { meta: { name: string }; rules: Record<string, unknown> };
+const load = async (file: string) => ((await import(path.join(import.meta.dir, file))) as { default: Plugin }).default;
+const plugins = [await load("ui-rules.mjs"), await load("class-rules.mjs")];
 const allRules = plugins.flatMap((p) => Object.keys(p.rules).map((r) => `${p.meta.name}/${r}`));
 const where = (i: number, c: Case) => path.join(dir, `c${i}`, c.file);
 
