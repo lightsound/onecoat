@@ -1,0 +1,41 @@
+# 借りる部品の検査を、GitHubの上でも動かす（Q12の1）。AIの「検査は通りました」という言葉だけに頼らないため。
+# 検査のコードは、PRの中身ではなく main の物を使う（PRが検査を書き換えても、効かない）。
+# 「止めた」は失敗、「許可が要る」は印（notice）だけ出して通す。許可は持ち主がする。
+# よその部品（actions/…）は使わない。鍵も使わない。
+name: parts-check
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: parts-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  parts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: mainの検査と、PRの中身を取る
+        run: |
+          git clone -q --depth 1 --branch main "https://github.com/${GITHUB_REPOSITORY}.git" tool
+          git init -q pr
+          git -C pr remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -C pr fetch -q --depth 1 origin "+refs/heads/main:refs/remotes/origin/main"
+          git -C pr fetch -q --depth 1 origin "${GITHUB_REF}"
+          git -C pr checkout -q FETCH_HEAD
+      - name: 検査の道具を入れる（mainの控えどおり）
+        run: |
+          npm install --global --silent bun@1.5.0
+          cd tool && bun install --frozen-lockfile
+      - name: 部品の検査
+        run: |
+          set +e
+          said="$(bun tool/checks/parts-check.ts pr 2>&1)"
+          code=$?
+          echo "${said}"
+          printf '%s\n' "${said}" >> "${GITHUB_STEP_SUMMARY}"
+          oneline="$(printf '%s' "${said}" | tr '\n' ' ' | cut -c1-900)"
+          if [ "${code}" = "0" ]; then exit 0; fi
+          if [ "${code}" = "2" ]; then echo "::notice title=部品の検査::${oneline}"; exit 0; fi
+          echo "::error title=部品の検査::${oneline}"
+          exit 1
