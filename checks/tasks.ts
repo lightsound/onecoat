@@ -13,6 +13,8 @@ const steps = {
   "go:test": "go test -race -timeout 30s ./shell/...",
   whole: "bun checks/whole.ts",
 };
+// 部品の検査は、gitの今の状態とmainを見比べる。ファイルだけでは決まらないので、控えを使わず毎回動かす
+const parts = { command: "bun checks/parts.ts", cache: false as const };
 // Macでは、Goの道具が読むファイルをVite+が見張れないおそれがある（本人は知らせない）。Goに関わる確かめは、見る物を手で書く
 const go = { input: [{ auto: true as const }, "shell/**", "contract/**", "go.mod", "go.sum", ".golangci.yml"] };
 const usesGo = new Set(["go:lint", "go:test", "bindings", "contract", "test:core"]);
@@ -41,5 +43,6 @@ export const tasks = {
       { command, cache: { untrackedEnv: ["CHROMIUM", "DISPLAY", "GOFLAGS"], ...(usesGo.has(k) ? go : {}), ...(k === "whole" ? whole : {}) } },
     ]),
   ),
-  check: { command: "echo ok", cache: false as const, dependsOn: Object.keys(steps) },
+  parts,
+  check: { command: "echo ok", cache: false as const, dependsOn: [...Object.keys(steps), "parts"] },
 };
