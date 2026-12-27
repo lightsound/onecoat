@@ -88,3 +88,67 @@ func TestManyPagesGetTheirOwnWords(t *testing.T) {
 		_ = outW.Close()
 	})
 }
+
+// 固まった画面: Send が、放すまで返らない
+type stuck struct {
+	got
+	free chan struct{}
+}
+
+func (s *stuck) Send(l string) error {
+	if len(s.all()) > 0 { // 最初の1通（画面の番号）だけは受け取る
+		<-s.free
+	}
+	return s.got.Send(l)
+}
+
+func TestStuckPageDoesNotHoldOthers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		inR, inW := io.Pipe()
+		outR, outW := io.Pipe()
+		go fakeCore(t, inR, outW)
+		c := New(inW, outR)
+		gone := make(chan struct{})
+		bad := &stuck{free: make(chan struct{})}
+		good := &got{}
+		go func() { _ = c.Open(gone, bad) }()
+		synctest.Wait()
+		go func() { _ = c.Open(gone, good) }()
+		synctest.Wait()
+		badID, _ := strconv.Atoi(bad.all()[0])
+		goodID, _ := strconv.Atoi(good.all()[0])
+		// 固まった画面へ、箱に入りきらない数を送る
+		const many = waiting * 3
+		for k := range many {
+			if err := c.Up(badID, strconv.Itoa(k)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// そのあとでも、ほかの画面には届く
+		if err := c.Up(goodID, "hello"); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if l := good.all(); len(l) != 2 || l[1] != "hello" {
+			t.Fatalf("固まった画面のせいで、ほかの画面に届かない: %v", l)
+		}
+		// 固まりが解けたら、ためた分だけが順に届く。あふれた分は捨てられている
+		close(bad.free)
+		synctest.Wait()
+		l := bad.all()[1:]
+		if len(l) == 0 || len(l) > waiting+1 {
+			t.Fatalf("ためるのは%d通までのはずが、%d通届いた", waiting, len(l))
+		}
+		for i := 1; i < len(l); i++ {
+			a, _ := strconv.Atoi(l[i-1])
+			b, _ := strconv.Atoi(l[i])
+			if b <= a {
+				t.Fatalf("順番が入れ替わった: %s のあとに %s", l[i-1], l[i])
+			}
+		}
+		close(gone)
+		synctest.Wait()
+		_ = inW.Close()
+		_ = outW.Close()
+	})
+}
