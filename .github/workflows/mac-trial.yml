@@ -25,6 +25,17 @@ jobs:
           git checkout -q FETCH_HEAD
       - name: 試しを組み立てる
         run: |
+          # 借り物のMacにGoは入っているが、道に通っていないことがある。入っている物の中で一番新しい物を使う。
+          # go.mod より古ければ、Goが自分で合う版を公式の置き場から取ってくる。無ければ公式の置き場から取る。
+          if ! command -v go >/dev/null; then
+            root="$(env | grep -E '^GOROOT_[0-9_]+_(ARM64|X64)=' | sort -t_ -k2,2n -k3,3n | tail -1 | cut -d= -f2-)"
+            if [ -z "${root}" ]; then
+              arch="$(uname -m | sed 's/x86_64/amd64/')"
+              curl -fsSL "https://go.dev/dl/go1.27.5.darwin-${arch}.tar.gz" | tar -xz -C "${RUNNER_TEMP}"
+              root="${RUNNER_TEMP}/go"
+            fi
+            export PATH="${root}/bin:${PATH}"
+          fi
           go version
           go build -o "${RUNNER_TEMP}/onecoat-try" ./shell
       - name: 試しを動かす
