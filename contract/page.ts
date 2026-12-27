@@ -4,7 +4,8 @@ export const RunState = S.Literals(["thinking", "checking", "done", "undone", "f
 export const Run = S.Struct({ id: S.String, asked: S.String, state: RunState, said: S.String, screens: S.Array(S.String) });
 export const Up = S.Union([
   S.Struct({ t: S.Literal("have"), v: S.Int }),
-  S.Struct({ t: S.Literal("ask"), id: S.String, text: S.String }),
+  // at は、指した所（映したアプリの中のファイルと行）。無ければ、どこも指していない
+  S.Struct({ t: S.Literal("ask"), id: S.String, text: S.String, at: S.optional(S.Struct({ file: S.String, line: S.Int })) }),
   S.Struct({ t: S.Literal("undo"), id: S.String }),
 ]);
 export const Down = S.Union([

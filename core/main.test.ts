@@ -88,3 +88,99 @@ test("止めると、動いている仕事が止まり、戻したことにな�
   expect(states.at(-1)).toBe("quick done");
   expect(await p.exited).toBe(0);
 }, 10_000);
+/** 本体を、映すアプリ（1ファイルだけの見本）つきで起こし、頼みを順に送る。画面に届いた状態と、そのときのファイルの中身を返す */
+async function withMirror(
+  code: string,
+  script: (say: (m: unknown) => Promise<void>, file: string, state: (id: string) => string | undefined) => Promise<boolean>,
+) {
+  const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "onecoat-main-"));
+  mkdirSync(join(dir, "app/src"), { recursive: true });
+  const file = join(dir, "app/src/Card.tsx");
+  writeFileSync(file, code);
+  const p = Bun.spawn(["bun", Bun.fileURLToPath(new URL("./main.ts", import.meta.url)), join(dir, "store.db")], {
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "inherit",
+    env: { ...process.env, MIRROR: join(dir, "app"), ONECOAT_TMP: join(dir, "tmp") },
+  });
+  const say = async (m: unknown) => {
+    p.stdin.write(JSON.stringify({ t: "page", page: 1, body: JSON.stringify(m) }) + "\n");
+    await p.stdin.flush();
+  };
+  const states = new Map<string, string>();
+  const said = new Map<string, string>();
+  let rest = "";
+  const text = new TextDecoder();
+  for await (const chunk of p.stdout) {
+    rest += text.decode(chunk, { stream: true });
+    const lines = rest.split("\n");
+    rest = lines.pop() ?? "";
+    let end = false;
+    for (const l of lines) {
+      const m = read(l);
+      if (m.t === "ready") await say({ t: "have", v: 0 });
+      if (m.t !== "page") continue;
+      const d = readPage(m.body);
+      if (d.t !== "rows") continue;
+      for (const r of d.runs) {
+        states.set(r.id, r.state);
+        said.set(r.id, r.said);
+      }
+      end ||= await script(say, file, (id) => states.get(id));
+    }
+    if (end) await p.stdin.end();
+  }
+  expect(await p.exited).toBe(0);
+  const result = { code: readFileSync(file, "utf8"), states, said, left: readdirSync(join(dir, "tmp")) };
+  rmSync(dir, { recursive: true, force: true });
+  return result;
+}
+const CARD = `export function Card() {
+  return (
+    <section>
+      <h2 class="text-lg">部屋</h2>
+      <p>1</p>
+      <p>2</p>
+      <p>3</p>
+      <button class="rounded-sm">入る</button>
+    </section>
+  );
+}
+`;
+test("指した所を頼むと、コードのその所だけが変わり、戻すと元に戻る。その間に人が保存した別の行は残る", async () => {
+  const { writeFileSync, readFileSync } = await import("node:fs");
+  let step = 0;
+  const seen: string[] = [];
+  const r = await withMirror(CARD, async (say, file, state) => {
+    if (step === 0) {
+      step = 1;
+      await say({ t: "ask", id: "a", text: "「rounded-sm」を「rounded-lg」に", at: { file: "src/Card.tsx", line: 8 } });
+    } else if (step === 1 && state("a") === "done") {
+      step = 2;
+      seen.push(readFileSync(file, "utf8"));
+      // 人が、離れた行を直して保存する（すぐ隣の行だと、行ごとの突き合わせは「重なった」とみなし、戻さずに残す）
+      writeFileSync(file, readFileSync(file, "utf8").replace("部屋", "部屋の名前"));
+      await say({ t: "undo", id: "a" });
+    } else if (step === 2 && state("a") === "undone") return true;
+    return false;
+  });
+  expect(seen[0]).toBe(CARD.replace("rounded-sm", "rounded-lg"));
+  expect(r.code).toBe(CARD.replace("部屋", "部屋の名前"));
+  expect(r.left).toEqual([]);
+}, 10_000);
+test("当てられない頼みは「直していない」になり、コードは変わらない", async () => {
+  let asked = false;
+  const r = await withMirror(CARD, async (say, _file, state) => {
+    if (!asked) {
+      asked = true;
+      await say({ t: "ask", id: "a", text: "「rounded-xl」を「rounded-lg」に", at: { file: "src/Card.tsx", line: 8 } });
+    }
+    return state("a") === "failed";
+  });
+  expect(r.code).toBe(CARD);
+  expect(r.said.get("a")).toStartWith("直していません。");
+  expect(r.left).toEqual([]);
+}, 10_000);

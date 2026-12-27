@@ -5,7 +5,7 @@ const root = path.resolve(import.meta.dirname, "..");
 const BOX = {
   contract: { from: [], out: /^effect$/ },
   "core/rules": { from: ["contract:type"], out: null },
-  "core/io": { from: ["contract:type", "core/rules"], out: /^(effect(\/|$)|@effect\/|bun(:|$)|node:)/ },
+  "core/io": { from: ["contract:type", "core/rules", "mirror/read.mjs"], out: /^(effect(\/|$)|@effect\/|bun(:|$)|node:)/ },
   "core/": { from: ["contract", "core/rules", "core/io"], out: /^(effect(\/|$)|@effect\/|bun(:|$)|node:)/ },
   stage: { from: [], out: null },
   "src/data": { from: ["contract:type"], out: /^mygo-runtime$/ },
@@ -22,6 +22,8 @@ export default { meta: { name: "place" }, rules: {
       const say = (t) => c.report({ node: n, message: t });
       if (!s.startsWith(".")) { if (me.startsWith("src/")) { if (me === "src/data" ? /^(effect|bun)/.test(s) : /^(effect|bun|mygo-runtime|@tool)/.test(s)) say(`${me} では ${s} を使わない。`); return; } if (!BOX[me].out?.test(s)) say(`${me} では外の部品 ${s} を使わない。`); return; }
       const to = boxOf(path.resolve(path.dirname(c.filename), s) + "/"), to2 = boxOf(path.resolve(path.dirname(c.filename), s));
+      // 箱の外でも、名前を書いて許したファイルは読める（コードを読む道具 mirror/read.mjs だけ。Yukuを呼ぶ所を1つにするため）
+      if (BOX[me].from?.includes(path.relative(root, path.resolve(path.dirname(c.filename), s)).replaceAll("\\", "/"))) return;
       const box = to2 ?? to; if (!box || box === me || (me.startsWith("src/") && box.startsWith("src/"))) { if (!box && !me.startsWith("src/")) say(`${me} から ${s} は読み込めない。`); return; }
       const ok = BOX[me].from; if (ok.includes(box)) return;
       if (ok.includes(box + ":type")) { if (!typeOnly) say(`${me} から ${box} は型だけ読める。import type と書く。`); return; }
