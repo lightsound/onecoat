@@ -13,7 +13,7 @@ export default function Desk() {
       lang="ja"
       canvasName="canvas"
       cells={cells()}
-      frameOf={(id) => frameUrl(mirror(), id, cells().find((c) => c.id === id)?.path)}
+      frameOf={(slot, id) => frameUrl(mirror(), `f${slot}`, cells().find((c) => c.id === id)?.path)}
       onReady={(n) => {
         void writeNote(`painter ${n}`);
       }}
