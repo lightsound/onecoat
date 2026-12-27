@@ -1,3 +1,5 @@
+//go:build selftest
+
 package main
 
 // Macで1回動かせば結果が分かる、小さな試し（docs/unverified.md の M-1 と、その仲間）。
