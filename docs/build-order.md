@@ -66,7 +66,7 @@
 4. **ファイル**: 2つのファイルを一瞬で入れ替える命令、部品を除いた写しの速さ、見張りが気づくか。
 
 **1b 窓を開く**
-1. **部品だけのPR**を先に出す: `package.json`、`bun.lock`、`go.mod`、`go.sum`、MyGoの改造の差分。`@ui-sdk/core` と `yuku` は、骨組みの `package.json` と `bun.lock` にもう入れてある。入れるときに `--ignore-scripts` は付けない（Bunの本体が使えなくなる）。先に一覧で持ち主の許可をもらってから入れる（20番の変更、`decisions/changes.md`）。
+1. **部品だけのPR**を先に出す: `package.json`、`bun.lock`、`go.mod`、`go.sum`。MyGoは中を直さずに使うので、改造の差分は入れない（Q5の答え、`decisions/changes.md`）。`@ui-sdk/core` と `yuku` は、骨組みの `package.json` と `bun.lock` にもう入れてある。入れるときに `--ignore-scripts` は付けない（Bunの本体が使えなくなる）。先に一覧で持ち主の許可をもらってから入れる（20番の変更、`decisions/changes.md`）。
 2. `reference/skeleton/` の残りをリポジトリの上に置く。`RECORD.md`、`checks/決まり.md`、`.gitignore` は置かない（`.gitignore` は一番上にもうある）。`reference/README.md` の「骨組みを置いたら最初に直す所」を先に直す。
 3. Macで全部の確かめ（`vp run --no-cache --no-bail check`）を通す。
 4. 勝手に足された部品に気づく検査を入れ（`reference/parts-guard/parts-check.ts` を `checks/` へ）、番人は別のPRで入れる（`checks/guard.ts` と `bunfig.toml` だけ。検査の答えは「許可が要る」になるのが正しい）。この検査をGitHubの上でも動かすかを聞く（Q12の1）。
