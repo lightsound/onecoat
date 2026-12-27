@@ -1,4 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -54,6 +55,21 @@ test("相手のVite+を外から起こし、枠の名前と秘密の名前の入
   const code = await get(up, "a", "src/main.tsx");
   expect(code.status).toBe(200);
   expect(await code.text()).toContain("fixture");
+});
+test("枠が名乗る指紋は、相手のファイルの中身から作った物と同じ（映った、と言うための証拠）", async () => {
+  const print = (file: string) =>
+    createHash("sha1")
+      .update(fs.readFileSync(path.join(target, file), "utf8"))
+      .digest("hex")
+      .slice(0, 16);
+  // 画面の先頭に、指紋を集めて親へ送るコードが入る
+  expect(await (await get(up, "a", "")).text()).toContain("globalThis.__ev=");
+  // コードは、自分の指紋を名乗る
+  const code = await (await get(up, "a", "src/main.tsx")).text();
+  expect(code).toContain(`globalThis.__ev?.("src/main.tsx","${print("src/main.tsx")}"`);
+  // CSSは、自分と、材料（@import した物）の指紋を名乗る
+  const css = await (await get(up, "a", "src/style.css?import")).text();
+  expect(css).toContain(`globalThis.__ev?.("src/style.css","${print("src/style.css")}",{"src/base.css":"${print("src/base.css")}"}`);
 });
 test("IPv6の自分（::1）から来ても、同じ画面を返す（Macの窓は x.localhost を ::1 で引くことがある）", async () => {
   const host = `a-${up.secret}.localhost:${up.port}`;
