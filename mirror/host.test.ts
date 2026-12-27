@@ -67,6 +67,8 @@ test("枠が名乗る指紋は、相手のファイルの中身から作った�
   // コードは、自分の指紋を名乗る
   const code = await (await get(up, "a", "src/main.tsx")).text();
   expect(code).toContain(`globalThis.__ev?.("src/main.tsx","${print("src/main.tsx")}"`);
+  // 同じコードに、押した所から行を探す印も入る（確かめ用アプリの <p> は8行目の24文字目）
+  expect(code).toContain("data-onecoat-src=src/main.tsx:8:24");
   // CSSは、自分と、材料（@import した物）の指紋を名乗る
   const css = await (await get(up, "a", "src/style.css?import")).text();
   expect(css).toContain(`globalThis.__ev?.("src/style.css","${print("src/style.css")}",{"src/base.css":"${print("src/base.css")}"}`);
