@@ -1,0 +1,12 @@
+{
+  "extends": "../checks/tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "types": ["vite/client", "@webgpu/types"],
+    "jsx": "preserve",
+    "jsxImportSource": "@solidjs/web",
+    "paths": { "@tool/stage/*": ["../stage/*"] }
+  },
+  "include": ["."],
+  "exclude": ["**/*.test.ts"]
+}

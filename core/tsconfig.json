@@ -1,0 +1,11 @@
+{
+  "extends": "../checks/tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["esnext"],
+    "types": ["bun"],
+    "plugins": [
+      { "name": "@effect/language-service", "diagnosticSeverity": { "floatingEffect": "error", "missingEffectContext": "error", "unstableApiUsage": "off" } }
+    ]
+  },
+  "include": [".", "../contract", "../checks", "../src/**/*.test.ts", "../stage/**/*.test.ts"]
+}
