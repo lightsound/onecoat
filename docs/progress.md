@@ -4,7 +4,7 @@
 
 - **今の段階:** 1 先に確かめる（1bのうち、クラウドのLinuxでできる所は終わり。Macと、持ち主の返事が要る物が残っている）
 - **mainに入った物（2026-12-27）:** 部品（最新版で固定）、骨組み、全部の確かめ（Linuxで13個とも合格、約6秒）、部品の検査と番人、サイト分離と画素のまま撮るコード、Macで動かす小さな試し。
-- **Macの試しの結果（2026-12-27、GitHubが貸すMac、macOS 26.7.3、1回）:** サイト分離は、最初の移動の前に入れると効いた。画素のまま撮れた。WebGPUは、借り物のMacにGPUが無く、確かめられていない。くわしくは `docs/unverified.md` の M-1、M-2。
+- **Macの試しの結果（2026-12-27、GitHubが貸すMac、macOS 26.7.3、2回とも同じ）:** サイト分離は、最初の移動の前に入れると効いた。画素のまま撮れた。WebGPUは、借り物のMacにGPUが無く、確かめられていない。くわしくは `docs/unverified.md` の M-1、M-2。
 - **GitHubのMacで試す仕組み:** `.github/workflows/mac-trial.yml`。外枠（`shell/`）を変えたPRで自動で動く。結果は、その確かめの「notice」と記録に出る（`gh api repos/lightsound/onecoat/commits/版/check-runs`、`…/check-runs/番号/annotations`、`…/actions/jobs/番号/logs` で読める）。
 - **次にすること:**
   1. 持ち主の答え（2026-12-27）: Macでの試しは忙しくてまだできない。ほかは、AIのほうでできることを進めてよい。cobracketの置き場所はまだ聞けていない（Q23）。
