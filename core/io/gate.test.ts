@@ -34,6 +34,7 @@ function memory(first: string | null) {
       file = mine;
     },
     removeTmp: (t) => void tmps.delete(t),
+    listTmps: () => [...tmps.keys()],
   };
   return { files, now: () => file, tmp: (t: string) => tmps.get(t) ?? null, saveAt: (at: number, text: string) => saves.set(at, text), humanSaved };
 }
