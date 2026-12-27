@@ -82,6 +82,7 @@ jobs:
       - name: M-5（Goの変化に、確かめの仕組みが気づくか）
         run: |
           export PATH="${PWD}/node_modules/.bin:${PATH}"
+          set +e
           vp run go:test > "${RUNNER_TEMP}/g1.log" 2>&1; first=$?
           vp run go:test > "${RUNNER_TEMP}/g2.log" 2>&1; second=$?
           hit="$(grep -ci 'cache hit\|replay' "${RUNNER_TEMP}/g2.log" || true)"
@@ -90,4 +91,5 @@ jobs:
           git checkout -q shell/pixels/changed.go
           if [ "${third}" != "0" ]; then say="気づいた（壊すと落ちた）"; else say="気づかない（壊しても古い合格のまま）"; fi
           echo "::notice title=M-5::1回目 ${first}、2回目 ${second}（控えを使った印 ${hit}）、Goを壊した3回目 ${third}: ${say}"
-          tail -5 "${RUNNER_TEMP}/g2.log"
+          for f in g1 g2 g3; do echo "--- ${f}"; tail -12 "${RUNNER_TEMP}/${f}.log"; done
+          exit 0
