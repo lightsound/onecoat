@@ -55,6 +55,17 @@ test("相手のVite+を外から起こし、枠の名前と秘密の名前の入
   expect(code.status).toBe(200);
   expect(await code.text()).toContain("fixture");
 });
+test("IPv6の自分（::1）から来ても、同じ画面を返す（Macの窓は x.localhost を ::1 で引くことがある）", async () => {
+  const host = `a-${up.secret}.localhost:${up.port}`;
+  const viaSix = await fetch(`http://[::1]:${up.port}/`, { headers: { host } }).then(
+    async (r) => `${r.status} ${(await r.text()).includes('<div id="app">')}`,
+    (why: unknown) => `つながらない ${String(why)}`,
+  );
+  // IPv6の無い機械（一部の確かめ用の機械）では、つながらないのが正しい
+  const hasSix = Object.values(os.networkInterfaces()).some((list) => list?.some((a) => a.address === "::1"));
+  expect(viaSix).toBe(hasSix ? "200 true" : viaSix);
+  if (hasSix) expect((await fetch(`http://[::1]:${up.port}/`)).status).toBe(403);
+});
 test("秘密の名前を知らない相手には、何も返さない", async () => {
   const wrong = "0".repeat(32);
   const hosts = [
