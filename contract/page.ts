@@ -19,6 +19,8 @@ export const Up = S.Union([
 export const Down = S.Union([
   S.Struct({ t: S.Literal("rows"), from: S.Int, to: S.Int, runs: S.Array(Run) }),
   S.Struct({ t: S.Literal("live"), id: S.String, text: S.String }),
+  // ツールが書いたファイルの、今の中身の指紋。古いコードのままの枠を見つけるために、画面へ知らせる（記録には残さない）
+  S.Struct({ t: S.Literal("code"), file: S.String, print: S.String }),
 ]);
 export type Run = typeof Run.Type;
 export type RunState = typeof RunState.Type;

@@ -12,7 +12,8 @@ const printOfFile = (file) => {
   return print(fs.readFileSync(file, "utf8"));
 };
 
-/** 枠の先頭で動くコード。部品ごとの指紋を集めて、絵が出るころに親へまとめて送る */
+/** 枠の先頭で動くコード。部品ごとの指紋を集めて、絵が出るころに親へまとめて送る。
+ * 親が「このファイルは、今この指紋」（code）と言ってきたら、1.5秒待ち、自分がまだ古い指紋で動いていれば、自分で開き直す（15番） */
 const IN_FRAME = `(()=>{const js={},css={};let waiting=0;
 const now=()=>{const o={...js};for(const c in css)o[c]=css[c].h;for(const c in css){for(const d in css[c].deps){const h=css[c].deps[d];if(d in o){if(o[d]!==h)o[d]="mixed"}else if(d.endsWith(".css"))o[d]=h}}return o};
 const tell=()=>{if(waiting)return;waiting=1;let done=0;const go=()=>{if(done)return;done=1;waiting=0;parent.postMessage({t:"ev",ev:now()},"*")};requestAnimationFrame(()=>requestAnimationFrame(go));setTimeout(go,200)};
@@ -20,7 +21,9 @@ const runs={},own=new Set();
 globalThis.__ev=(f,h,deps,accepts,hot,url)=>{if(hot){hot.on("vite:beforeUpdate",p=>{for(const u of p.updates)if(u.path===u.acceptedPath)own.add(u.path+"@"+u.timestamp)})}
 if(!deps){runs[f]=(runs[f]||0)+1;if(accepts&&runs[f]>1&&!own.has(accepts+"@"+url.split("t=")[1])){parent.postMessage({t:"rescue",f},"*");setTimeout(()=>location.reload(),0);return}}
 if(deps)css[f]={h,deps};else js[f]=h;tell()};
-addEventListener("message",e=>{if(e.source===parent&&e.data==="ask")tell()});})();`;
+addEventListener("message",e=>{if(e.source!==parent)return;if(e.data==="ask")return tell();
+const m=e.data;if(!m||m.t!=="code"||typeof m.file!=="string")return;
+setTimeout(()=>{const h=m.file in js?js[m.file]:css[m.file]&&css[m.file].h;if(h&&h!==m.print){parent.postMessage({t:"rescue",f:m.file},"*");location.reload()}},1500)});})();`;
 
 /**
  * 指紋を差す部品2つ（読んだ直後に指紋を取る役と、最後に名乗りを足す役）。
