@@ -1,7 +1,9 @@
 // 映すアプリの Vite+ を、外から起こす小さなプログラム（3番、15番）。相手のリポジトリの Node で動く。
 // 相手のファイルは1つも変えない。設定は相手の物をそのまま読み、ここで足す物は外から差す。
 // 使い方: node mirror/host.mjs 相手の場所 控えの場所
-// 起きたら {"t":"up","url":…,"port":…} を1行だけ出す。入力（stdin）が閉じたら止まる（親が落ちたら、残らない）。
+// 起きたら {"t":"up","url":…,"port":…} を1行で出す。相手の設定が先に何か書き出すことがあるので、読む側は t の付いた行だけを拾う。
+// 入力（stdin）が閉じたら止まる（親が落ちたら、残らない）。
+// 相手の .env のファイルと、親から来た VITE_ の値は渡さない（本番の値が画面に入らないように。10番）。
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -35,8 +37,7 @@ function guard(secret) {
     configureServer(server) {
       server.middlewares.use((q, r, next) => {
         r.setHeader("referrer-policy", "same-origin");
-        const p = (q.url ?? "").split("?")[0];
-        if (!knows(q) || /__open-in-editor|__inspect/.test(p)) {
+        if (!knows(q) || isEditorCommand(q.url ?? "")) {
           r.statusCode = 403;
           r.end("no");
           return;
@@ -51,11 +52,37 @@ function guard(secret) {
   };
 }
 
+/** 大文字や、%で書き換えた形でも見逃さない。読めない書き方は、命令として扱って止める */
+function isEditorCommand(url) {
+  const raw = url.split("?")[0];
+  let p = raw;
+  try {
+    p = decodeURIComponent(raw);
+  } catch {
+    return true;
+  }
+  return /__open-in-editor|__inspect/i.test(p);
+}
+
+/** まだ無い場所でも、いちばん近い今ある親まで戻って、本当の場所（リンクをたどった先）を出す */
+function realPlace(p) {
+  let rest = "";
+  for (let d = path.resolve(p); ; d = path.dirname(d)) {
+    if (fs.existsSync(d)) return path.join(fs.realpathSync(d), rest);
+    if (path.dirname(d) === d) return path.resolve(p);
+    rest = path.join(path.basename(d), rest);
+  }
+}
+const isOutside = (dir, p) => {
+  const rel = path.relative(dir, p);
+  return rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
+};
+
 const [rootArg, cacheArg] = process.argv.slice(2);
 if (!rootArg || !cacheArg) fail("相手の場所と、控えの場所が要る");
 const root = fs.realpathSync(rootArg);
-const cacheDir = path.resolve(cacheArg);
-if (!path.relative(root, cacheDir).startsWith("..")) fail("控えは、相手のリポジトリの外に置く");
+const cacheDir = realPlace(cacheArg);
+if (!isOutside(root, cacheDir)) fail("控えは、相手のリポジトリの外に置く");
 const found = findVitePlus(root);
 if (!found) fail("相手のリポジトリに Vite+ が入っていない");
 
@@ -63,10 +90,12 @@ const { createServer } = await import(pathToFileURL(found.entry).href);
 const secret = randomBytes(18).toString("base64url");
 // 設定が process.cwd() を使っていても、相手の場所を指すようにする
 process.chdir(root);
+for (const k of Object.keys(process.env)) if (k.startsWith("VITE_")) delete process.env[k];
 const server = await createServer({
   root,
   base: `/${secret}/`,
   cacheDir,
+  envDir: false,
   clearScreen: false,
   logLevel: "warn",
   plugins: [guard(secret)],

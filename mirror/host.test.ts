@@ -12,17 +12,29 @@ const list = (dir: string): string[] =>
     .map((e) => `${path.join(e.parentPath, e.name)} ${fs.statSync(path.join(e.parentPath, e.name)).mtimeMs}`)
     .sort();
 const before = list(target);
-const child = Bun.spawn(["node", path.join(here, "host.mjs"), target, cache], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
-const firstLine = async () => {
+type Said = { t: string; url: string; port: number; why?: string };
+const host = path.join(here, "host.mjs");
+const env = { ...process.env, VITE_FROM_PARENT: "value-from-parent" };
+const child = Bun.spawn(["node", host, target, cache], { stdin: "pipe", stdout: "pipe", stderr: "inherit", env });
+/** t の付いた最初の行を拾う。相手の設定が先に書き出した行は読み飛ばす */
+const firstSaid = async (out: ReadableStream<Uint8Array>): Promise<Said> => {
+  const lines = (await new Response(out).text()).split("\n");
+  for (const l of lines) if (l.startsWith('{"t":')) return JSON.parse(l) as Said;
+  return { t: "none", url: "", port: 0 };
+};
+const firstLine = async (): Promise<Said> => {
   const reader = child.stdout.getReader();
   let text = "";
-  while (!text.includes("\n")) {
+  for (;;) {
+    const hit = text.split("\n").find((l) => l.startsWith('{"t":') && text.includes(`${l}\n`));
+    if (hit) {
+      reader.releaseLock();
+      return JSON.parse(hit) as Said;
+    }
     const { value, done } = await reader.read();
-    if (done) break;
+    if (done) return { t: "none", url: "", port: 0 };
     text += new TextDecoder().decode(value);
   }
-  reader.releaseLock();
-  return JSON.parse(text.split("\n")[0] ?? "{}") as { t: string; url: string; port: number; why?: string };
 };
 const up = await firstLine();
 afterAll(() => {
@@ -45,8 +57,41 @@ test("秘密の名前を知らない相手には、何も返さない", async ()
   }
 });
 test("エディターを開く命令は、秘密の名前を知っていても止める", async () => {
-  const r = await fetch(`${up.url}__open-in-editor?file=src/main.tsx`);
-  expect(r.status).toBe(403);
+  for (const name of ["__open-in-editor", "__OPEN-IN-EDITOR", "__open-in-%65ditor", "__Inspect/", "%zz"]) {
+    const r = await fetch(`${up.url}${name}?file=src/main.tsx`);
+    expect(r.status).toBe(403);
+  }
+});
+test("相手の .env のファイルと、親から来た VITE_ の値を、画面に渡さない", async () => {
+  // 手元の設定ファイルを持つアプリを、一時の場所に作る（部品はOnecoatの物を借りる）
+  const app = path.join(cache, "app-with-env");
+  fs.cpSync(target, app, { recursive: true });
+  fs.symlinkSync(path.join(here, "..", "node_modules"), path.join(app, "node_modules"));
+  fs.writeFileSync(path.join(app, ".env.local"), "VITE_FIXTURE_VALUE=value-from-env-file\n");
+  const p = Bun.spawn(["node", host, app, path.join(cache, "app-cache")], { stdin: "pipe", stdout: "pipe", stderr: "ignore", env });
+  const reader = p.stdout.getReader();
+  let text = "";
+  while (!text.includes('"t":')) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    text += new TextDecoder().decode(value);
+  }
+  const said = JSON.parse(text.split("\n").find((l) => l.startsWith('{"t":')) ?? "{}") as Said;
+  expect(said.t).toBe("up");
+  const code = await (await fetch(`${said.url}src/main.tsx`)).text();
+  p.stdin.end();
+  expect(code).toContain("import.meta.env");
+  expect(code).not.toContain("value-from-env-file");
+  expect(code).not.toContain("value-from-parent");
+});
+test("控えの場所が相手のリポジトリの中なら、起こさない（まぎらわしい名前や、リンク越しでも）", async () => {
+  const link = path.join(cache, "link-into-target");
+  fs.symlinkSync(target, link);
+  for (const bad of [path.join(target, "cache"), path.join(target, "..cache"), path.join(link, "cache")]) {
+    const p = Bun.spawn(["node", host, target, bad], { stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+    expect((await firstSaid(p.stdout)).t).toBe("failed");
+    expect(await p.exited).toBe(1);
+  }
 });
 test("相手のリポジトリのファイルを、1つも変えない、足さない", () => {
   expect(list(target)).toEqual(before);
