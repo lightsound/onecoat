@@ -5,12 +5,13 @@
 - **今の段階:** 1 先に確かめる（1bのうち、クラウドのLinuxでできる所は終わり。Macと、持ち主の返事が要る物が残っている）
 - **mainに入った物（2026-12-27）:** 部品（最新版で固定）、骨組み、全部の確かめ（Linuxで13個とも合格、約6秒）、部品の検査と番人、サイト分離と画素のまま撮るコード、Macで動かす小さな試し。
 - **Macの試しの結果（2026-12-27、GitHubが貸すMac、macOS 26.7.3、2回とも同じ）:** サイト分離は、最初の移動の前に入れると効いた。画素のまま撮れた。WebGPUは、借り物のMacにGPUが無く、確かめられていない。くわしくは `docs/unverified.md` の M-1、M-2。
-- **GitHubのMacで試す仕組み:** `.github/workflows/mac-trial.yml`。外枠（`shell/`）を変えたPRで自動で動く。結果は、その確かめの「notice」と記録に出る（`gh api repos/lightsound/onecoat/commits/版/check-runs`、`…/check-runs/番号/annotations`、`…/actions/jobs/番号/logs` で読める）。
+- **GitHubのMacで全部の確かめ（2026-12-27）:** 13個とも通った（42秒）。本物のMacの窓で「頼む、返事、戻す、開き直す」と、キャンバスの絵（WebGL）まで。
+- **GitHubの上で動く物（`.github/workflows/`。どれも、よその部品と鍵を使わない）:** `parts-check`（全部のPR。部品の検査）、`mac-check`（書類だけでないPR。Macで全部の確かめ）、`mac-trial`（`shell/` を変えたPR。サイト分離の試し）。結果は `gh api repos/lightsound/onecoat/commits/版/check-runs`、`…/check-runs/番号/annotations`、`…/actions/jobs/番号/logs` で読める。赤い印が付いても、GitHubは入れるのを止めない。AIは赤い印のあるPRを入れない。
 - **次にすること:**
-  1. 持ち主の答え（2026-12-27）: Macでの試しは忙しくてまだできない。ほかは、AIのほうでできることを進めてよい。cobracketの置き場所はまだ聞けていない（Q23）。
-  2. 進める物: 仕様の文を1行足す（Q23の6）、GitHubの上でも部品の検査を動かす（Q23の5）、使い捨ての非公開リポジトリで本物のGitHubの試し（Q23の3）。
-  3. 持ち主のMacが要る物（節目にまとめる）: WebGPUの絵、全部の確かめ、「包む」の試し、ダブルクリックで開ける形、本物のClaude Codeの試し、cobracketを読むこと。
-- **止まっている理由:** 持ち主のMacが要る物だけ、待っている。
+  1. 持ち主に聞いている物: 本物のGitHubの試し（Q23の3）で、使い捨てのリポジトリのmainへ入れる命令をAIが動かしてよいか（このリポジトリの決まりでは、mainへのpushと強制のpushはAIに止めてある）。cobracketの置き場所（Q23の2）。
+  2. GitHubのMacでできそうな、段階1の残り: 2つのファイルを一瞬で入れ替える命令（S-6）、写しの速さ（G-6）、見張り、事前コンパイルした本体が動くか（M-3）、Yukuが1ファイルの本体の中で動くか（R-1）、Goの変化に確かめが気づくか（M-5）。
+  3. 持ち主のMacが要る物（節目にまとめる）: WebGPUの絵、ダブルクリックで開ける形（警告なしで開くか、Finderから開いて道具が見つかるか）、本物のClaude Codeの試し、cobracketを読むこと。
+- **止まっている理由:** 上の1の返事と、持ち主のMacが要る物。2は進められる。
 - **最後に持ち主が見て触れた物:** なし（Linuxの窓の絵を見せた）
 
 ## 今の進め方（2026-12-27の決定。くわしくは `docs/decisions/changes.md`）
@@ -35,6 +36,6 @@
 ## 次の人への注意
 - クラウドのLinuxで全部の確かめを動かすには、入れた部品のほかに次が要る（2026-12-27の入れ物には無かった）: `apt-get install -y libgtk-4-1 libwebkitgtk-6.0-4`（本物の窓）、Bun 1.5.0（入れ物のBunは1.4.5だった。`bun install` のあとは `node_modules/.bin` を `PATH` の先頭に置けば 1.5.0 が使われる）、`CHROMIUM=/opt/pw-browsers/chromium`（画面のテスト）。
 - 窓の絵を残すには `SELFTEST=1 SHOT=絵の場所` を付けて外枠を動かす（`checks/whole.ts` と同じ環境変数で）。画面のテストが通っても、本物の窓ではキャンバスが真っ黒だったことがある。画面を変えたら絵を見る。
-- 部品に関わるファイル（`go.mod`、`bunfig.toml`、`checks/parts-check.ts` など）とコードを同じPRに混ぜると、部品の検査が止める。部品だけのPRを先に出す。
+- 部品に関わるファイル（`go.mod`、`bunfig.toml`、`checks/parts-check.ts`、`.github/` など）とコードを同じPRに混ぜると、部品の検査が止める。部品だけのPRを先に出す。
 - 最新版は、試作の組み合わせと違うことがある。MyGoは中を直さずに使うと決まった（2026-12-27、Q5）。`reference/mygo/mygo.patch` は当てない。考え方の手本として読むだけ。
 - 持ち主のMac（2026-12-27、macOS 27.2.1、Appleシリコン）にある物: git、gh、Bun 1.5.0、Node 26.15.1、Xcode 27.3、Claude Code 2.1.358。ない物: Go、golangci-lint、Playwright 1.63.0 用のChromium。
