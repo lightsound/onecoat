@@ -99,9 +99,7 @@ export function Stage(props: {
       // Linuxの窓（WebKitGTK、WebGL）では、大きさを変えたあとの最初の1回の絵が出なかった（2026-12-27）。次の2コマで続けて描く。
       // 描き方を替えたとき canvas は作り直されているので、絵が出ている物は painter に聞く
       const size = new ResizeObserver(() => {
-        p.canvas.width = p.canvas.clientWidth;
-        p.canvas.height = p.canvas.clientHeight;
-        setView({ w: p.canvas.clientWidth, h: p.canvas.clientHeight });
+        setView(p.resize());
         paint();
       });
       size.observe(p.canvas);
