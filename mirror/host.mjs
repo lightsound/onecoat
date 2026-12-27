@@ -75,10 +75,20 @@ const HOT = "/__onecoat/hot";
 
 function relayHot(server) {
   const ears = new Set();
+  // 最後に「変わった」と知らせた時刻
+  let changed = 0;
   server.middlewares.use((q, r, next) => {
-    if ((q.url ?? "").split("?")[0] !== HOT) return next();
+    const [where, ask = ""] = (q.url ?? "").split("?");
+    if (where !== HOT) return next();
     r.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
     r.write(`data: ${JSON.stringify({ type: "connected" })}\n\n`);
+    // 枠が開き始めてから、この道がつながるまでの間に「変わった」と知らせていたら、その枠は聞き逃している。
+    // 古いコードのまま残らないように、その枠にだけ「開き直して」と言う（開き直した枠は、開き始めが新しくなるので、くり返さない）
+    const since = Number(new URLSearchParams(ask).get("since"));
+    if (since > 0 && changed >= since) {
+      talk("聞き逃した枠に、開き直しを頼む");
+      r.write(`data: ${JSON.stringify({ type: "full-reload", path: "*" })}\n\n`);
+    }
     ears.add(r);
     q.on("close", () => ears.delete(r));
   });
@@ -89,6 +99,7 @@ function relayHot(server) {
     hot.send = (...a) => {
       const said = JSON.stringify(typeof a[0] === "string" ? { type: "custom", event: a[0], data: a[1] } : a[0]);
       talk(`知らせ: ${typeof a[0] === "string" ? "custom" : a[0]?.type} 聞いている枠 ${ears.size}`);
+      if (a[0]?.type === "update" || a[0]?.type === "full-reload") changed = Date.now();
       for (const r of ears) r.write(`data: ${said}\n\n`);
       return send(...a);
     };
@@ -98,7 +109,7 @@ function relayHot(server) {
 }
 
 /** 枠の画面の先頭に入れる小さなコード。Viteの知らせの道だけを、読むだけの道に差し替える（アプリ自身のWebSocketは触らない） */
-const HOT_SHIM = `(()=>{const N=window.WebSocket;class S extends EventTarget{constructor(){super();this.OPEN=1;this.readyState=0;this.es=new EventSource(${JSON.stringify(HOT)});this.es.onopen=()=>{this.readyState=1;this.dispatchEvent(new Event("open"))};this.es.onmessage=(e)=>this.dispatchEvent(new MessageEvent("message",{data:e.data}))}send(){}close(){this.es.close();this.readyState=3;this.dispatchEvent(new Event("close"))}}window.WebSocket=new Proxy(N,{construct:(t,a)=>a[1]==="vite-hmr"?new S():new t(...a)})})();`;
+const HOT_SHIM = `(()=>{const N=window.WebSocket;class S extends EventTarget{constructor(){super();this.OPEN=1;this.readyState=0;this.es=new EventSource(${JSON.stringify(HOT)}+"?since="+Math.floor(performance.timeOrigin));this.es.onopen=()=>{this.readyState=1;this.dispatchEvent(new Event("open"))};this.es.onmessage=(e)=>this.dispatchEvent(new MessageEvent("message",{data:e.data}))}send(){}close(){this.es.close();this.readyState=3;this.dispatchEvent(new Event("close"))}}window.WebSocket=new Proxy(N,{construct:(t,a)=>a[1]==="vite-hmr"?new S():new t(...a)})})();`;
 
 /** 調べるときだけ（MIRROR_TALK=1）、つなぎと変化を1行ずつ出す。秘密の名前は出さない */
 function talk(line) {
