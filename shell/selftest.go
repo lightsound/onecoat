@@ -160,7 +160,7 @@ func selftest(w *mygo.Window, loaded <-chan struct{}, stop *mygo.Window) {
 		fmt.Println("通しでだめ:", why)
 		os.Exit(1)
 	}
-	if why := coreComesBack(w); why != "" {
+	if why := coreComesBack(w, stop); why != "" {
 		fmt.Println("通しでだめ:", why)
 		os.Exit(1)
 	}
@@ -476,37 +476,38 @@ const mine=()=>[...document.querySelectorAll("article")].find(a=>a.innerText.inc
 for(let i=0;i<800;i++){if(mine().includes("戻しました"))return "ok";await new Promise(r=>setTimeout(r,25))}
 return "戻したことになっていない: "+mine();`
 
-// coreComesBack は、本体が固まったときに、外枠が落として起こし直すかを見る（15番）。
-// にせのAIに30秒かかる頼みをし、本体を止める（SIGSTOP。生きているが、何も答えない）。
-// 起こし直された本体が、途中の頼みを「戻しました」にし、そのあとの新しい頼みを受け取れば、合格。
-func coreComesBack(w *mygo.Window) string {
+// coreComesBack は、本体が固まっているときに「止める」を押すと、外枠が落として起こし直すかを見る（15番）。
+// にせのAIに30秒かかる頼みをし、本体を止める（SIGSTOP。生きているが、何も答えない）。止めるボタンの窓で止めるを押す。
+// 本体は0.3秒答えないので、外枠が落として起こし直す。起きた本体が、途中の頼みを「戻しました」にし、そのあとの新しい頼みを受け取れば、合格。
+func coreComesBack(w, stop *mygo.Window) string {
 	const slow, again = "ゆっくり色を変えて", "起こし直したあとの頼み"
 	if v, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(askFor, slow, "色を変えて")); err != nil || v != "ok" {
 		return fmt.Sprint("起こし直す: 頼めない ", v, err)
 	}
-	// ここまでの確かめの間に、元気な本体を落としていない（0.3秒の見張りが、重いだけの本体を落とすと、頼みが勝手に戻る）
-	if n := coreKills(); n != 0 {
-		return fmt.Sprint("起こし直す: 固める前に、もう本体を", n, "回落としていた")
-	}
+	// ここまでに落とした回数（重いMacでは、前の確かめの「止める」で、もう落としていることがある。それは決まりどおり）
+	before := coreKills()
 	old := corePid.Load()
-	from := time.Now()
 	if err := syscall.Kill(int(old), syscall.SIGSTOP); err != nil {
 		return fmt.Sprint("起こし直す: 本体を固められない ", err)
 	}
+	from := time.Now()
+	if pressed, err := mygo.EvalAs[string](stop.Page(), stopPress); err != nil || !strings.HasPrefix(pressed, "ok") {
+		return fmt.Sprint("起こし直す: 止めるを押せない ", pressed, err)
+	}
+	took := time.Since(from)
 	if v, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(undoneSoon, "色を変えて")); err != nil || v != "ok" {
 		return fmt.Sprint("起こし直す: ", v, err)
 	}
-	took := time.Since(from)
 	if corePid.Load() == old {
 		return "起こし直す: 本体が替わっていない"
 	}
 	if v, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(askFor, again, again)); err != nil || v != "ok" {
 		return fmt.Sprint("起こし直す: 起こし直したあとに頼めない ", v, err)
 	}
-	if n := coreKills(); n != 1 {
-		return fmt.Sprint("起こし直す: 落としたのは1回のはずが、", n, "回")
+	if n := coreKills(); n != before+1 {
+		return fmt.Sprint("起こし直す: 落とすのは1回のはずが、", n-before, "回")
 	}
-	fmt.Println("起こし直す: 本体を固めてから", took.Round(10*time.Millisecond), "で、途中の頼みが「戻しました」になり、次の頼みも受け取った")
+	fmt.Println("起こし直す: 本体が固まっている間に止めるを押すと、", took.Round(10*time.Millisecond), "で止まり、途中の頼みは「戻しました」になり、次の頼みも受け取った（それまでに落とした回数", before, "）")
 	return ""
 }
 

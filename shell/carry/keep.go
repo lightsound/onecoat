@@ -16,16 +16,19 @@ type Proc struct {
 // Pace は、見張りの間隔。
 type Pace struct {
 	Every  time.Duration // 「生きているか」を聞く間隔
-	Deaf   time.Duration // これだけ答えなければ、落として起こし直す
+	Deaf   time.Duration // これだけ答えなければ、固まったとみて、落として起こし直す
+	Stop   time.Duration // 「止めて」に、これだけ返事が無ければ、落として起こし直す（15番の0.3秒）
 	Boot   time.Duration // 起きて「用意できた」と言うまでに、待つ長さ
 	Tries  int           // Within の間に、これだけ続けて起こし直したら、あきらめる（起きてすぐ落ちる本体を、回し続けない）
 	Within time.Duration
 }
 
-// Usual は、ふだんの間隔。答えを待つのは0.3秒（15番）。
-var Usual = Pace{Every: 100 * time.Millisecond, Deaf: 300 * time.Millisecond, Boot: 30 * time.Second, Tries: 5, Within: time.Minute}
+// Usual は、ふだんの間隔。手本（reference/messaging/shell/box-and-stop.go.txt）と同じ形:
+// 「止めて」は0.3秒で落とす（止めたい人を待たせない。落とすのは、止めるのと同じ結果になる）。
+// 何も頼まれていないときの見張りは、ゆるく10秒（重いだけの元気な本体を落とすと、途中の頼みが勝手に戻る）。
+var Usual = Pace{Every: 500 * time.Millisecond, Deaf: 10 * time.Second, Stop: 300 * time.Millisecond, Boot: 30 * time.Second, Tries: 5, Within: time.Minute}
 
-// Keep は本体を起こして、見張る。0.3秒答えない、または終わっていたら、落として起こし直す（15番）。
+// Keep は本体を起こして、見張る。「止めて」に0.3秒答えない、ずっと答えない、終わっていた、なら、落として起こし直す（15番）。
 // 起こし直した本体は、自分で途中の仕事を片づける。画面は、1秒ごとに「どこまで知っているか」を言い直すので、そのまま続く。
 func Keep(start func() (Proc, error), pace Pace) (*Core, error) {
 	p, err := start()
@@ -33,6 +36,7 @@ func Keep(start func() (Proc, error), pace Pace) (*Core, error) {
 		return nil, err
 	}
 	c := empty()
+	c.pace = pace
 	go c.keep(p, start, pace)
 	return c, nil
 }
@@ -117,6 +121,9 @@ func (c *Core) watch(p Proc, pace Pace) string {
 		close(end)
 	}()
 	c.swap(p.In)
+	c.mu.Lock()
+	c.kill = p.Kill
+	c.mu.Unlock()
 	select {
 	case <-e.up:
 	case <-end:
@@ -178,5 +185,24 @@ func (c *Core) ask(n int, pong <-chan int, end <-chan struct{}, deaf time.Durati
 		case <-late:
 			return "答えない"
 		}
+	}
+}
+
+// impatient は、「止めて」を言ったあと、返事を Stop だけ待つ。来なければ、今の本体を落とす（見張りが起こし直し、「止めて」を言い直す）。
+func (c *Core) impatient(run string) {
+	c.mu.Lock()
+	kill := c.kill
+	wait := c.pace.Stop
+	c.mu.Unlock()
+	if kill == nil || wait == 0 {
+		return
+	}
+	time.Sleep(wait)
+	c.mu.Lock()
+	unanswered := c.stops[run]
+	c.mu.Unlock()
+	if unanswered {
+		log.Printf("「止めて」に%s答えないので、本体を落とす", wait)
+		kill()
 	}
 }

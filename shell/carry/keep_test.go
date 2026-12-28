@@ -132,7 +132,7 @@ func TestHealthyCoreIsLeftAlone(t *testing.T) {
 	})
 }
 
-// 固まった本体（聞くが答えない、聞きもしない）、終わった本体は、0.3秒ほどで落として起こし直す。画面は、そのまま次の本体と話せる
+// 固まった本体（聞くが答えない、聞きもしない）は10秒ほどで、終わった本体はすぐに、落として起こし直す。画面は、そのまま次の本体と話せる
 func TestBrokenCoreIsStartedAgain(t *testing.T) {
 	for _, mode := range []string{"quiet", "frozen", "ends"} {
 		t.Run(mode, func(t *testing.T) {
@@ -142,10 +142,10 @@ func TestBrokenCoreIsStartedAgain(t *testing.T) {
 				gone := make(chan struct{})
 				defer close(gone)
 				go func() { _ = c.Open(gone, page) }()
-				time.Sleep(Usual.Deaf + Usual.Every)
+				time.Sleep(Usual.Deaf + 2*Usual.Every)
 				synctest.Wait()
 				if killed, _ := l.at(0).seen(); !killed || c.Kills() != 1 {
-					t.Fatalf("0.3秒たっても落としていない（落とした回数 %d）", c.Kills())
+					t.Fatalf("10秒たっても落としていない（落とした回数 %d）", c.Kills())
 				}
 				if err := c.Up(1, "hello"); err != nil {
 					t.Fatal(err)
@@ -162,13 +162,38 @@ func TestBrokenCoreIsStartedAgain(t *testing.T) {
 	}
 }
 
-// 「止めて」に返事が無いまま本体を落としたら、起きた本体にもう一度言う。返事が来たら、もう言わない
+// 元気な本体は、「止めて」にすぐ答えるので、落とさない
+func TestStopOnAHealthyCoreDoesNotKillIt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, l := kept(t, "good")
+		synctest.Wait()
+		if err := c.Stop("run-1"); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(5 * time.Second)
+		if _, stops := l.at(0).seen(); c.Kills() != 0 || len(stops) != 1 {
+			t.Fatalf("元気な本体を落とした（%d回）、または「止めて」が届いていない: %v", c.Kills(), stops)
+		}
+	})
+}
+
+// 「止めて」に0.3秒返事が無ければ、本体を落とし、起きた本体にもう一度言う（15番）。返事が来たら、もう言わない
 func TestStopIsSaidAgainAfterRestart(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c, l := kept(t, "quiet", "good")
 		synctest.Wait()
 		if err := c.Stop("run-1"); err != nil {
 			t.Fatal(err)
+		}
+		// 0.3秒は待つ。その間は落とさない
+		time.Sleep(Usual.Stop - 10*time.Millisecond)
+		if n := c.Kills(); n != 0 {
+			t.Fatalf("0.3秒たつ前に落とした（%d回）", n)
+		}
+		time.Sleep(20 * time.Millisecond)
+		synctest.Wait()
+		if n := c.Kills(); n != 1 {
+			t.Fatalf("「止めて」に0.3秒答えないのに、落としていない（%d回）", n)
 		}
 		time.Sleep(time.Second)
 		if _, stops := l.at(1).seen(); len(stops) != 1 || stops[0] != "run-1" {

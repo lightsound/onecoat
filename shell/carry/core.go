@@ -25,6 +25,8 @@ type Core struct {
 	next  int
 	stops map[string]bool // 「止めて」と言って、まだ「止めた」と返っていない仕事
 	kills int
+	kill  func() // 今の本体を落とす（Keep で起こしたときだけ）
+	pace  Pace
 	ready chan struct{}
 	once  sync.Once
 }
@@ -156,7 +158,14 @@ func (c *Core) Stop(run string) error {
 	c.mu.Lock()
 	c.stops[run] = true
 	c.mu.Unlock()
-	return c.send(NewToCoreStop(run))
+	go c.impatient(run)
+	// 固まった本体は、言葉を受け取らないことがある。待たずに返す（届かなくても、起こし直した本体に言い直す）
+	go func() {
+		if err := c.send(NewToCoreStop(run)); err != nil {
+			log.Print("「止めて」を渡せない（起こし直した本体に言い直す）: ", err)
+		}
+	}()
+	return nil
 }
 
 // Up は画面の言葉を本体へ運ぶ。
