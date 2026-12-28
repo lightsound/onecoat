@@ -109,3 +109,15 @@ test("確かめている間に人が同じ行を書き直していたら、戻�
   expect(r.code).toBe(CARD.replace("rounded-sm", "rounded-lg").replace("入る", "はいる"));
   expect(r.told).toEqual([null]);
 });
+test("見た目だけでなく処理も変わる直しは、戻さずに、変わった所を知らせる", async () => {
+  const r = await run(['FILE src/Card.tsx\nSET button5 `class="rounded-sm"` => `class="rounded-lg" disabled`'], [null]);
+  expect(r.out).toMatchObject({ is: "done", noticed: "見た目だけでなく、処理も変わりました（1か所）: 5行目 button の disabled 「true」を足した" });
+  expect(r.code).toContain("disabled");
+});
+test("処理の知らせと、確かめで気づいたことは、両方とも見せる", async () => {
+  const r = await run(
+    ['FILE src/Card.tsx\nSET button5 `class="rounded-sm"` => `class="rounded-lg" disabled`'],
+    [{ revert: false, why: "文字がはみ出している" }],
+  );
+  expect(r.out).toMatchObject({ is: "done", noticed: expect.stringMatching(/^見た目だけでなく、処理も変わりました.* \/ 文字がはみ出している$/) });
+});
