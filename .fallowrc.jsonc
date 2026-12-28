@@ -31,6 +31,7 @@
     "checks/specs.ts",
     "checks/whole.ts",
     "checks/sample-rules.ts",
+    "checks/fallow-baseline.ts", // 古い借りの控えを作り直す。手で動かす
     "checks/class-rules.mjs", // checks/lint.ts が文字の名前で読む検査
     "checks/ui-rules.mjs",
     "checks/place-rules.mjs",
@@ -241,7 +242,7 @@
   },
 
   // 古い借り（この設定を入れた日に、もうあった指摘）の控え。ここに載っている物だけは落とさない。新しく増えた物は落とす。
-  // 直したら、控えを作り直して減らす: fallow health --save-baseline checks/fallow/health.json（重なりは fallow duplication --save-baseline checks/fallow/duplication.json）
+  // 直したら、控えを作り直して減らす: bun checks/fallow-baseline.ts
   // 控えは増やさない。mainより増えると、確かめが落ちる（checks/tasks.ts）。どうしても増やすときは、人に聞く
   "baselines": { "health": "checks/fallow/health.json", "duplication": "checks/fallow/duplication.json" },
 
@@ -252,7 +253,6 @@
     "@shadcn/lint", // checks/lint.ts が、検査の名前（文字）で読む
     "eslint-plugin-better-tailwindcss", // 同じ
     "@solidjs/compiler", // @solidjs/vite-plugin が中で使う。版を固定するために名前を書いている（20番）
-    "fallow", // この道具そのもの。checks/tasks.ts が命令として呼ぶ
   ],
   // Goと一緒に入る道具（部品ではない）。checks/gen-go.ts が呼ぶ
   "ignoreBinaries": ["gofmt"],

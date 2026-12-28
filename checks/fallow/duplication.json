@@ -25,8 +25,12 @@
         "skip_local": false,
         "ignore_symlinks": true,
         "ignore_defaults": true,
-        "ignore": ["samples/tournament/checks/rules.mjs"],
-        "ignored_clones": ["dup:853c7a95bb757a85:2"]
+        "ignore": [
+          "samples/tournament/checks/rules.mjs"
+        ],
+        "ignored_clones": [
+          "dup:853c7a95bb757a85:2"
+        ]
       }
     },
     "normalized_clone_fingerprints": [
