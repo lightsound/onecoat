@@ -527,9 +527,9 @@ for(let i=0;i<100&&heard<frames.length;i++)await new Promise(r=>setTimeout(r,50)
 
 // stateKept は、部品を1つ直して保存したあとに、画面の状態がどこまで残るかを測る（C-5。設計メモで最後まで決まっていない点）。
 // 直す部品の中の数と入力、開いた欄、直さない隣の部品の数を先に作り、直したあとに読む。
-// 残り方は測って出すだけで、合否にしない。落とすのは、状態を作れない、直しても枠が変わらない、のどちらか。
+// 落とすのは、状態を作れない、直しても枠が変わらない、開いていた欄とメニューが開き直らない（Q21の答え）、のどれか。数と入力途中の文字の残り方は、測って出すだけ。
 func stateKept(w *mygo.Window, file string, n float64) string {
-	const made = "part:part-v1 inner:2 side:4 typed:abc open:true"
+	const made = "part:part-v1 inner:2 side:4 typed:abc open:true menu:true"
 	// 全部の枠が状態を作るまで、何度か言う（枠の中のアプリは、2回目からは作り直さずに、今の状態を答える）。
 	// GitHubが貸すMacで、1回だけ言う形では、8枚のうち1枚しか答えないことがあった
 	var before map[string]float64
@@ -553,19 +553,26 @@ func stateKept(w *mygo.Window, file string, n float64) string {
 		if err != nil {
 			return "状態: 直したあとの状態を聞けない: " + err.Error()
 		}
-		changed := 0.0
+		changed, reopened := 0.0, 0.0
 		for said, frames := range after {
 			if strings.HasPrefix(said, "part:part-v2 ") {
 				changed += frames
 			}
+			// 開いていた欄とメニューは、ツールが開き直す（Q21の答え）。数と入力途中の文字は、戻らなくてよい
+			if strings.HasPrefix(said, "part:part-v2 ") && strings.HasSuffix(said, " open:true menu:true") {
+				reopened += frames
+			}
 		}
-		if changed >= n {
+		if changed >= n && reopened >= n {
 			kinds := make([]string, 0, len(after))
 			for said := range after {
 				kinds = append(kinds, strings.TrimPrefix(said, "part:part-v2 "))
 			}
-			fmt.Printf("状態: 部品を直す前は inner:2 side:4 typed:abc open:true。直したあとは、%v枚とも %s\n", n, strings.Join(kinds, " / "))
+			fmt.Printf("状態: 部品を直す前は inner:2 side:4 typed:abc open:true menu:true。直したあとは、%v枚とも %s（開いていた欄とメニューは、開き直した）\n", n, strings.Join(kinds, " / "))
 			return ""
+		}
+		if changed >= n && time.Since(start) > 8*time.Second {
+			return fmt.Sprint("状態: 部品を直したあと、開いていた欄とメニューが開き直らない ", after)
 		}
 	}
 	return fmt.Sprint("状態: 部品を直して保存しても、枠が変わらない ", after)
