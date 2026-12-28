@@ -67,3 +67,5 @@ cobracketで使う部品の版は、cobracketに入っている物に合わせ�
 **2026-12-27: `fallow` 4.1.0 は、持ち主が「fallowは大事なので必ず入れてください。設定は最も厳しく」と言い（Q34）、入れて版を固定した。** 使っていないコード、重なったコード、込み入りすぎたコードを見つける道具（11、18番の検査を補う。画面にも本体にも入らない）。4.1.0 は入れた日に出た版（出て8時間）で、7日の決まりより新しい。版は、段階1の部品のときの持ち主の答え（「最新版で入れてください」）にならって調整役が決め、持ち主に伝える。不具合が出たら 4.0.1（3日前の版）に下げてよい。作者のGitHubから自動で出された印（provenance）が付いていることは見た。連れてくる物は `detect-libc` 2.1.2（もう入っていた）と、OSごとの実行ファイル `@fallow-cli/*` 4.1.0。
 
 **2026-12-27: テストだけが使う部品3つ（`vitest`、`@vitest/browser-playwright`、`fast-check`）を、`package.json` の `devDependencies`（開発用の一覧）に移した。** 版は変えていない。Fallowの決まり（テストだけが使う部品は、開発用の一覧に置く）に合わせた。入る物は同じ。
+
+**2026-12-28: 作る、確かめるためだけの部品10個を、`devDependencies` に移した（持ち主の頼み）。** `@effect/tsgo`、`@shadcn/lint`、`@types/bun`、`@webgpu/types`、`bun`、`eslint-plugin-better-tailwindcss`、`fallow`、`mygo-cli`、`playwright`、`typescript`。版は変えていない。入る物も同じ。分け方は実際の使われ方で決めた: 配るアプリに入る物（`checks/pack.ts` が包む物と、本体や画面が読む物）は `dependencies` に残した。`@solidjs/vite-plugin`、`@tailwindcss/vite`、`@solidjs/compiler` は組み立ての道具だが、見本アプリを映すためにアプリに入るので残した。`bun` は、配るアプリでは本体が1つのファイルにまとめられていて使わないので、開発用にした（1番の逃げ道「普通のBunを同梱」を使うことになったら戻す）。
