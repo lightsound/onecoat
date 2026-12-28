@@ -14,7 +14,9 @@
         "cyclomatic_policy": "standard",
         "threshold_overrides": [
           {
-            "files": ["checks/rules.test.ts"],
+            "files": [
+              "checks/rules.test.ts"
+            ],
             "max_file_lines": 800
           }
         ],
@@ -105,30 +107,6 @@
         }
       },
       "checks/parts-check.ts\u0000str": {
-        "crap_high": {
-          "count": 1
-        }
-      },
-      "checks/place-rules.mjs\u0000CallExpression": {
-        "crap_high": {
-          "count": 1
-        },
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "checks/place-rules.mjs\u0000VariableDeclarator": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "checks/place-rules.mjs\u0000see": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        },
         "crap_high": {
           "count": 1
         }
@@ -392,21 +370,6 @@
         "cognitive": 10,
         "lines": 8
       },
-      "checks/place-rules.mjs\u0000CallExpression": {
-        "cyclomatic": 7,
-        "cognitive": 4,
-        "lines": 1
-      },
-      "checks/place-rules.mjs\u0000VariableDeclarator": {
-        "cyclomatic": 5,
-        "cognitive": 2,
-        "lines": 1
-      },
-      "checks/place-rules.mjs\u0000see": {
-        "cyclomatic": 22,
-        "cognitive": 25,
-        "lines": 12
-      },
       "checks/ui-rules.mjs\u0000CallExpression": {
         "cyclomatic": 14,
         "cognitive": 11,
@@ -539,28 +502,6 @@
       }
     },
     "runtime_coverage_findings": [],
-    "target_keys": [
-      "core/io/fix.ts:high impact",
-      "mirror/fixture/src/main.tsx:untested risk",
-      "src/app/rules.ts:high impact",
-      "mirror/read.mjs:high impact",
-      "core/io/disk.ts:high impact",
-      "src/data/copy.ts:high impact",
-      "src/data/point.ts:high impact",
-      "src/ui/lib/markdown.ts:untested risk",
-      "src/data/link.ts:high impact",
-      "checks/ui-rules.mjs:untested risk",
-      "core/rules/tags.ts:high impact",
-      "stage/plan.ts:high impact",
-      "checks/place-rules.mjs:untested risk",
-      "checks/mirror-commands.ts:untested risk",
-      "src/data/world.test.ts:untested risk",
-      "checks/parts-check.ts:untested risk",
-      "core/io/edits.ts:high impact",
-      "samples/tournament/checks/rules.mjs:untested risk",
-      "core/rules/commands.ts:complexity",
-      "core/io/edits.test.ts:untested risk",
-      "checks/gen-go.ts:untested risk"
-    ]
+    "target_keys": []
   }
 }
