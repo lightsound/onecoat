@@ -38,9 +38,13 @@ addEventListener("message", (e) => {
 const press = (id: string, times: number) => {
   for (let i = 0; i < times; i++) document.querySelector<HTMLButtonElement>(`#${id}`)?.click();
 };
+// 状態を作るのは1回だけ（確かめは、全部の枠が答えるまで何度も言う。遅い機械では、最初の1回を聞き逃す枠がある）
+const made = { state: false };
 addEventListener("message", (e) => {
   if (e.source !== parent) return;
-  if (e.data === "fixture-state-set") {
+  // 絵が出る前に言われたら、まだ作らない（次に言われたときに作る）
+  if (e.data === "fixture-state-set" && !made.state && document.querySelector("#inner")) {
+    made.state = true;
     press("inner", 2);
     press("side", 4);
     const typed = document.querySelector<HTMLInputElement>("#typed");

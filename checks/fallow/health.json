@@ -139,11 +139,6 @@
           "count": 1
         }
       },
-      "checks/whole.ts\u0000told": {
-        "crap_high": {
-          "count": 1
-        }
-      },
       "core/io/edits.test.ts\u0000broken": {
         "complexity_high": {
           "count": 1
@@ -317,11 +312,6 @@
         "cyclomatic": 11,
         "cognitive": 5,
         "lines": 7
-      },
-      "checks/whole.ts\u0000told": {
-        "cyclomatic": 9,
-        "cognitive": 1,
-        "lines": 10
       },
       "core/io/edits.test.ts\u0000broken": {
         "cyclomatic": 17,
