@@ -326,6 +326,16 @@ await new Promise(r=>setTimeout(r,%d));removeEventListener("message",on);return 
 	return said
 }
 
+// allShown は、n 枚の枠が全部その指紋を名乗るまで、聞き直しながら待つ（10秒まで）。名乗った枚数を返す。
+// 1回だけ聞いて1秒待つ形では、GitHubが貸すMacで、6枚のうち1枚しか間に合わないことがあった（2026-12-28）。
+func allShown(w *mygo.Window, name, print string, n float64) float64 {
+	shown := 0.0
+	for start := time.Now(); shown < n && time.Since(start) < 10*time.Second; {
+		shown = frameShown(w, name, print, time.Second)
+	}
+	return shown
+}
+
 // filePrint は、中身の指紋。mirror/evidence.mjs と同じ作り方（短くした sha1）。
 func filePrint(code []byte) string {
 	sum := sha1.Sum(code) //nolint:gosec // 守りのためではなく、同じ中身かを見分けるための指紋
@@ -344,7 +354,7 @@ func editShows(w *mygo.Window, file string, n float64) string {
 	}
 	edited := bytes.Replace(code, []byte("fixture-alive"), []byte("fixture-edited"), 1)
 	name := "src/" + filepath.Base(file)
-	if old := frameShown(w, name, filePrint(code), time.Second); old < n {
+	if old := allShown(w, name, filePrint(code), n); old < n {
 		return fmt.Sprintf("直す前のコードの指紋を名乗った枠は %v枚のうち %v枚", n, old)
 	}
 	start := time.Now()
@@ -356,7 +366,7 @@ func editShows(w *mygo.Window, file string, n float64) string {
 		if got = frameAlive(w, "fixture-edited", 300*time.Millisecond); got >= n {
 			fmt.Printf("直して保存してから、%v枚の枠が全部変わるまで: %dミリ秒以内\n", n, time.Since(start).Milliseconds())
 			// 本当に変わった枠が、新しいコードの指紋を名乗るか。古い指紋を名乗る枠が残っていないか
-			if shown := frameShown(w, name, filePrint(edited), time.Second); shown < n {
+			if shown := allShown(w, name, filePrint(edited), n); shown < n {
 				return fmt.Sprintf("新しいコードの指紋を名乗った枠は %v枚のうち %v枚", n, shown)
 			}
 			if stale := frameShown(w, name, filePrint(code), time.Second); stale > 0 {
@@ -558,6 +568,12 @@ func differ(a, b image.Image) float64 {
 // （2026-12-28: 画面の外に置いたつもりの窓が、白い窓としてキャンバスにかぶさっていた。窓の中の絵では分からなかった）。
 func checkUnseen(check *mygo.Window) string {
 	if runtime.GOOS != "darwin" {
+		return ""
+	}
+	// 画面を撮る許可が無い動かし方（包んだアプリを Finder と同じ道で起こす確かめ）では、飛ばす。そこでは、外から撮った絵と窓の一覧で見る。
+	// いつもの確かめ（mac-check）では、この値を付けない
+	if os.Getenv("SELFTEST_NO_SCREEN") != "" {
+		fmt.Println("隠れ: 飛ばした（SELFTEST_NO_SCREEN。画面全体の絵を、ここでは撮れない）")
 		return ""
 	}
 	with, err := screenShot()
