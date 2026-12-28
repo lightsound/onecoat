@@ -45,3 +45,18 @@ test("直しの記録は、足した順に残り、次に開いても読める",
     { at: "2026-12-28T01:01:00Z", id: "b", note: { is: "end", result: "failed", seconds: 0.2, why: "当てられない" } },
   ]);
 });
+test("あるファイルを見せて頼んだ頼みを、新しい順に、決めた数まで返す", async () => {
+  const file = `${mkdtempSync(`${tmpdir()}/store`)}/a.db`;
+  const ai = (shown: string[]) =>
+    ({ is: "ai", attempt: 1, kind: "fix", shown, ai: "stand-in", model: "-", effort: "-", prompt: "-", seconds: 0, usage: null }) as const;
+  const got = await use(file, (s) => {
+    s.note("a", "t1", ai(["src/Card.tsx"]));
+    s.note("b", "t2", ai(["src/Other.tsx"]));
+    s.note("c", "t3", ai(["src/Card.tsx", "src/Home.tsx"]));
+    s.note("c", "t4", ai(["src/Card.tsx"]));
+    s.note("d", "t5", ai(["src/Card.tsx"]));
+    s.note("d", "t6", { is: "end", result: "done", seconds: 1 });
+    return [s.askedAt("src/Card.tsx", 2), s.askedAt("src/Home.tsx", 5), s.askedAt("src/None.tsx", 5)];
+  });
+  expect(got).toEqual([["d", "c"], ["c"], []]);
+});
