@@ -18,5 +18,11 @@ addEventListener("message", (e) => {
   if (kind === "pale") add("color:#ddd;background:#fff", "うすい文字");
   // 何も出ない
   if (kind === "blank") document.body.replaceChildren();
+  // 1秒だけ何も出ず、そのあと出る（読み直したばかりで、まだ描いている途中の画面のまね）
+  if (kind === "late") {
+    const kept = [...document.body.childNodes];
+    document.body.replaceChildren();
+    setTimeout(() => document.body.replaceChildren(...kept), 1000);
+  }
   parent.postMessage(`fixture-broken ${kind}`, "*");
 });
