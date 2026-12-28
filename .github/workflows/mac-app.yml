@@ -121,6 +121,14 @@ jobs:
           grep -E '^(道具|サイト分離|見本アプリ|映すアプリ|画面: painter)' "${RUNNER_TEMP}/plain.txt" | sort -u | while IFS= read -r line; do echo "::notice title=open-plain::${line}"; done
           ls "${HOME}/Library/Application Support/Onecoat/sample/tournament" >/dev/null && echo "::notice title=open-plain::見本アプリの写しができた"
           stop_app
+          # 1b. 見た目の確かめ用の窓を、手前に出さない形（ONECOAT_NO_LOOK）でも開いて、絵を比べる。
+          # 確かめ用の窓がかぶさると、キャンバスが描かれなくなるかを見分けるため（2026-12-28）
+          open -n --env PATH=/usr/bin:/bin:/usr/sbin:/sbin --env ONECOAT_NO_LOOK=1 --stdout "${RUNNER_TEMP}/nolook.txt" --stderr "${RUNNER_TEMP}/nolook.txt" "${app}" &
+          sleep 50
+          shot no-look
+          windows windows-no-look
+          echo "::notice title=open-no-look::「画面: painter」の回数: 手前に出す形 $(grep -c '^画面: painter' "${RUNNER_TEMP}/plain.txt")、出さない形 $(grep -c '^画面: painter' "${RUNNER_TEMP}/nolook.txt")"
+          stop_app
           # 2. 「ネットから取った物」の印を付けて開く（ブラウザで取ったzipを開いたときと同じ扱いになる）。
           # Macが確かめの窓を出すと open は終わらないので、後ろで動かして、絵を撮ってから止める
           xattr -r -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;$(uuidgen)" "${app}"
