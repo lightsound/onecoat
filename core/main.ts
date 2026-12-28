@@ -86,6 +86,23 @@ const main = Effect.gen(function* () {
         }),
     ),
   );
+  // 作業机（キャンバスのある画面）が名乗ったか。名乗っていなければ、映ったかは聞かない（窓の無い動かし方）
+  let desk = false;
+  type Shown = { readonly of: number; readonly ok: number };
+  const showing = new Map<string, (s: Shown | null) => void>();
+  /** 書いたコードが、出している枠の全部に映るのを待つ（15番）。作業机が無ければ "none"、6秒答えなければ null */
+  const shownOf = (file: string, print: string) =>
+    new Promise<Shown | null | "none">((done) => {
+      if (!desk) return done("none");
+      const key = `${file} ${print}`;
+      const end = (s: Shown | null) => {
+        showing.delete(key);
+        clearTimeout(late);
+        done(s);
+      };
+      const late = setTimeout(() => end(null), 6000);
+      showing.set(key, end);
+    });
   // 頼みごとに、ツールが書いたファイル（起こし直すと忘れる。知らせのためだけに使う）
   const wrote = new Map<string, string>();
   /** ツールが書いたファイルの今の指紋を、全部の画面に知らせる。古いコードのままの枠は、自分で開き直す */
@@ -120,6 +137,8 @@ const main = Effect.gen(function* () {
       }
       // 見た目の確かめができなかったら true（画面に、そのことを出す）
       let unlooked = false;
+      // 書いたコードが枠に映るのを待つ約束（書くたびに、新しいコードの分に替える）
+      const wait: { shown: Promise<Shown | null | "none"> } = { shown: Promise.resolve("none") };
       const out = yield* Fix.attempt(
         {
           edits: fix.edits,
@@ -148,6 +167,8 @@ const main = Effect.gen(function* () {
             }),
           written: (a) => {
             wrote.set(id, at.file);
+            const code = fix.files.read(at.file);
+            if (code !== null) wait.shown = shownOf(at.file, Fix.printOf(code));
             tellCode(id);
             happen({ is: "answered", id, said: a.said, screens: a.screens });
           },
@@ -157,7 +178,10 @@ const main = Effect.gen(function* () {
         at,
       );
       if (out.is === "done") {
-        if (out.noticed !== null) happen({ is: "answered", id, said: `${out.said}\n\n確かめで気づいたこと: ${out.noticed}`, screens: out.screens });
+        // 「直しました」と言う前に、出している枠の全部が新しいコードで動くのを待つ（確かめの間に、たいていもう映っている）
+        const notes = [out.noticed === null ? null : `確かめで気づいたこと: ${out.noticed}`, shownNote(yield* Effect.promise(() => wait.shown))];
+        const say = notes.filter((n) => n !== null);
+        if (say.length > 0) happen({ is: "answered", id, said: [out.said, ...say].join("\n\n"), screens: out.screens });
         happen({ is: "checked", id, ok: true, unlooked });
         return;
       }
@@ -165,27 +189,33 @@ const main = Effect.gen(function* () {
       happen({ is: "answered", id, said: `直していません。${out.why}`, screens: [] });
       happen({ is: "checked", id, ok: false });
     });
-  const onPage = (page: number, m: Page.Up) => {
-    switch (m.t) {
-      case "have":
-        return push(page, m.v);
-      case "ask":
-        // 送り直しで2回届いても、動いている仕事をやり直さない
-        if (happen({ is: "asked", id: m.id, text: m.text })) start(m.id, work(m.id, m.text, m.at));
-        return;
-      case "checker":
-        checker = page;
-        return;
-      case "looked":
-        if (m.cannot !== undefined) console.error("見た目の確かめができない:", cannotWhy(m.cannot));
-        waiting.get(m.n)?.(m.cannot === undefined ? { bad: m.bad, files: m.files ?? [] } : null);
-        return;
-      case "undo":
-        // 先にコードから取り除く。取り除けなければ、「戻した」とは言わない
-        takeOut(m.id);
-        return;
-    }
+  // 画面からの言葉ごとの受け方（言葉が増えたら、ここに足さないと型の検査で落ちる）
+  const onUp: { readonly [K in Page.Up["t"]]: (page: number, m: Extract<Page.Up, { t: K }>) => void } = {
+    have: (page, m) => {
+      push(page, m.v);
+    },
+    ask: (_page, m) => {
+      // 送り直しで2回届いても、動いている仕事をやり直さない
+      if (happen({ is: "asked", id: m.id, text: m.text })) start(m.id, work(m.id, m.text, m.at));
+    },
+    // 先にコードから取り除く。取り除けなければ、「戻した」とは言わない
+    undo: (_page, m) => takeOut(m.id),
+    checker: (page) => {
+      checker = page;
+    },
+    desk: () => {
+      desk = true;
+    },
+    shown: (_page, m) => {
+      showing.get(`${m.file} ${m.print}`)?.(m);
+    },
+    looked: (_page, m) => {
+      if (m.cannot === undefined) return waiting.get(m.n)?.({ bad: m.bad, files: m.files ?? [] });
+      console.error("見た目の確かめができない:", cannotWhy(m.cannot));
+      waiting.get(m.n)?.(null);
+    },
   };
+  const onPage = (page: number, m: Page.Up) => (onUp[m.t] as (page: number, m: Page.Up) => void)(page, m);
   const heard = (line: string) => {
     const m = fromShell(line);
     switch (m.t) {
@@ -234,4 +264,10 @@ function cannotWhy(name: string): string {
   if (name.startsWith("threw-")) return `枠の中の調べるコードが転んだ: ${name.slice(6)}`;
   if (name.startsWith("stale-")) return `枠が新しいコードを映さない（古いコードを名乗った回数 ${name.slice(6)}）`;
   return why[name] ?? name;
+}
+/** 「映った」の確かめの結果を、返事に添える文にする。全部の枠に映った、または作業机が無いなら、何も添えない */
+function shownNote(s: { readonly of: number; readonly ok: number } | null | "none"): string | null {
+  if (s === "none") return null;
+  if (s === null) return "画面に映ったかを、確かめられませんでした。";
+  return s.ok < s.of ? `まだ新しいコードを映していない枠が、${s.of}枚のうち${s.of - s.ok}枚あります。` : null;
 }

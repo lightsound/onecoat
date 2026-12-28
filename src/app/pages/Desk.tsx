@@ -1,7 +1,8 @@
 import { createMemo, createSignal } from "solid-js";
 import { readMirror } from "../../data/mirror";
 import { writePoint, type Pointed } from "../../data/point";
-import { readCode, readRuns, writeAsk, writeLink, writeNote, writeUndo } from "../../data/link";
+import { readCode, readRuns, writeAsk, writeLink, writeNote, writeShown, writeUndo } from "../../data/link";
+import { readShown } from "../../data/shown";
 import Screen from "../../ui/screens/Desk/Desk";
 import Side from "../../ui/screens/Side/Side";
 import { frameUrl, otherPaths, toAsk, toCells } from "../rules";
@@ -25,6 +26,9 @@ export default function Desk() {
       cells={cells()}
       frameOf={(slot, id) => frameUrl(mirror(), `f${slot}`, cells().find((c) => c.id === id)?.path)}
       fresh={fresh()}
+      onFresh={(frames, now) => {
+        void readShown(frames, now).then((s) => writeShown(now, s.of, s.ok));
+      }}
       onPoint={point}
       onReady={(n) => {
         void writeNote(`painter ${n}`);
