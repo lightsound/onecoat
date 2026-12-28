@@ -10,21 +10,33 @@ export type Event =
   // 戻そうとしたが、人が同じ所を書き直していたので、何も変えずに残した
   | { is: "kept"; id: string };
 const over = (r: Run) => r.state === "done" || r.state === "undone" || r.state === "failed";
+type On<K extends Event["is"]> = (run: Run | undefined, e: Extract<Event, { is: K }>) => Run | null;
+const asked: On<"asked"> = (run, e) => (run ? null : { id: e.id, asked: e.text, state: "thinking", said: "", screens: [] });
+const answered: On<"answered"> = (run, e) => {
+  if (run?.state === "thinking") return { ...run, state: "checking", said: e.said, screens: e.screens };
+  // 確認中にもう一度届くのは、直させたあとの新しい返事か、確かめで気づいたことを足した文
+  return run?.state === "checking" && run.said !== e.said ? { ...run, said: e.said, screens: e.screens } : null;
+};
+const checked: On<"checked"> = (run, e) => {
+  if (run?.state !== "checking") return null;
+  return e.ok ? { ...run, state: "done", ...(e.unlooked ? { unlooked: true } : {}) } : { ...run, state: "failed" };
+};
+const undone: On<"undone"> = (run) =>
+  run && (run.state === "done" || !over(run)) ? { id: run.id, asked: run.asked, state: "undone", said: run.said, screens: run.screens } : null;
+const kept: On<"kept"> = (run) => (run?.state === "done" && !run.kept ? { ...run, kept: true } : null);
 /** 出来事を1つ当てる。変わらなければ null */
 function step(run: Run | undefined, e: Event): Run | null {
   switch (e.is) {
     case "asked":
-      return run ? null : { id: e.id, asked: e.text, state: "thinking", said: "", screens: [] };
+      return asked(run, e);
     case "answered":
-      // 確認中にもう一度届くのは、直させたあとの新しい返事か、確かめで気づいたことを足した文
-      if (run?.state === "thinking") return { ...run, state: "checking", said: e.said, screens: e.screens };
-      return run?.state === "checking" && run.said !== e.said ? { ...run, said: e.said, screens: e.screens } : null;
+      return answered(run, e);
     case "checked":
-      return run?.state === "checking" ? { ...run, state: e.ok ? "done" : "failed", ...(e.ok && e.unlooked ? { unlooked: true } : {}) } : null;
+      return checked(run, e);
     case "undone":
-      return run && (run.state === "done" || !over(run)) ? { id: run.id, asked: run.asked, state: "undone", said: run.said, screens: run.screens } : null;
+      return undone(run, e);
     case "kept":
-      return run?.state === "done" && !run.kept ? { ...run, kept: true } : null;
+      return kept(run, e);
   }
 }
 export function apply(runs: Runs, v: number, e: Event): { runs: Runs; v: number } {
