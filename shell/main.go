@@ -42,19 +42,6 @@ func storePath() (string, error) {
 	return filepath.Join(dir, "store.db"), os.MkdirAll(dir, 0o700)
 }
 
-// corePath は本体の場所。CORE があればそれ（開発と確かめ）、なければアプリの中（実行ファイルの隣の ../Resources/core.js）。
-// アプリに包んだ形は、まだ一度も作っていない（段階1の「包む」で確かめる）。
-func corePath() (string, error) {
-	if c := os.Getenv("CORE"); c != "" {
-		return c, nil
-	}
-	exe, err := os.Executable()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(filepath.Dir(exe), "..", "Resources", "core.js"), nil
-}
-
 // checkWindow は、確かめ用の窓の置き方。
 // Mac以外: 見えない窓。Linuxでは、これで中の枠が動く。
 // Mac: 見えない窓だと、中の枠が止まることが多い（GitHubが貸すMacで、5回のうち4回。docs/unverified.md の S-10）。
@@ -91,15 +78,17 @@ func main() {
 		if d := os.Getenv("DIST"); d != "" {
 			mygo.SetFrontend(os.DirFS(d))
 		}
+		// アプリに包んだ形で開いたとき: 道具の場所を足し、見本アプリを用意する（子を起こす前に）
+		packed()
 		store, err := storePath()
 		if err != nil {
 			log.Fatal(err)
 		}
-		corePath, err := corePath()
+		name, args, err := coreCommand(store)
 		if err != nil {
 			log.Fatal(err)
 		}
-		c, err := startCore("bun", corePath, store)
+		c, err := startCore(name, args...)
 		if err != nil {
 			log.Fatal(err)
 		}
