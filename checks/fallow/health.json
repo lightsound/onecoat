@@ -121,14 +121,6 @@
           "count": 1
         }
       },
-      "checks/ui-rules.mjs\u0000Program:exit": {
-        "complexity_high": {
-          "count": 1
-        },
-        "crap_high": {
-          "count": 1
-        }
-      },
       "checks/ui-rules.mjs\u0000check": {
         "crap_moderate": {
           "count": 1
@@ -136,22 +128,6 @@
       },
       "checks/ui-rules.mjs\u0000looksAtSize": {
         "crap_moderate": {
-          "count": 1
-        }
-      },
-      "core/io/edits.test.ts\u0000broken": {
-        "complexity_high": {
-          "count": 1
-        },
-        "crap_high": {
-          "count": 1
-        }
-      },
-      "core/io/edits.test.ts\u0000simulate": {
-        "complexity_high": {
-          "count": 1
-        },
-        "crap_high": {
           "count": 1
         }
       },
@@ -178,21 +154,8 @@
           "count": 1
         }
       },
-      "samples/tournament/checks/rules.mjs\u0000Program:exit": {
-        "complexity_high": {
-          "count": 1
-        }
-      },
       "src/data/copy.ts\u0000hear": {
         "crap_moderate": {
-          "count": 1
-        }
-      },
-      "src/data/world.test.ts\u0000world": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
           "count": 1
         }
       },
@@ -298,11 +261,6 @@
         "cognitive": 12,
         "lines": 27
       },
-      "checks/ui-rules.mjs\u0000Program:exit": {
-        "cyclomatic": 15,
-        "cognitive": 16,
-        "lines": 20
-      },
       "checks/ui-rules.mjs\u0000check": {
         "cyclomatic": 11,
         "cognitive": 7,
@@ -312,16 +270,6 @@
         "cyclomatic": 11,
         "cognitive": 5,
         "lines": 7
-      },
-      "core/io/edits.test.ts\u0000broken": {
-        "cyclomatic": 17,
-        "cognitive": 27,
-        "lines": 20
-      },
-      "core/io/edits.test.ts\u0000simulate": {
-        "cyclomatic": 16,
-        "cognitive": 25,
-        "lines": 60
       },
       "core/io/fix.ts\u0000attempt": {
         "cyclomatic": 11,
@@ -343,20 +291,10 @@
         "cognitive": 7,
         "lines": 17
       },
-      "samples/tournament/checks/rules.mjs\u0000Program:exit": {
-        "cyclomatic": 15,
-        "cognitive": 16,
-        "lines": 20
-      },
       "src/data/copy.ts\u0000hear": {
         "cyclomatic": 11,
         "cognitive": 11,
         "lines": 22
-      },
-      "src/data/world.test.ts\u0000world": {
-        "cyclomatic": 23,
-        "cognitive": 28,
-        "lines": 66
       },
       "src/ui/lib/markdown.ts\u0000<arrow>": {
         "cyclomatic": 13,

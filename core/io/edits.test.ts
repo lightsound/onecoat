@@ -71,26 +71,33 @@ function world(random: () => number) {
 }
 const FILES = ["a", "b", "c"];
 const strip = (text: string | null) => (text === null || text === "new" ? null : text.replace(/<r\d+>/g, "").replace(/^new$/, "") || null);
-/** 今のディスクは、「人が最後に書いた物」と「直したと言った直し」だけで説明できるか。だめなら理由 */
-function broken(w: ReturnType<typeof world>, db: Database, edits: Edits): string | null {
-  const rows = db.query<{ edit: string; file: string; state: string }, []>("select w.edit, w.file, e.state from written w join edit e on e.id = w.edit").all();
-  for (const file of FILES) {
-    const now = w.disk.get(file) ?? null;
-    // どちらが新しいか決められず、取っておいた中身が人の最後の保存なら、捨てていないのでよい
-    if (edits.saved().some((s) => s.file === file && s.content === w.human.get(file))) w.human.set(file, now);
-    if (strip(now) !== strip(w.human.get(file) ?? null)) return `${file}: 人の保存が消えた。今=${now} 人=${w.human.get(file)}`;
-    const tags = tagsOf(now);
-    if (new Set(tags).size !== tags.length) return `${file}: 同じ直しが2回入った ${now}`;
-    for (const r of rows) {
-      if (r.file !== file) continue;
-      const here = tags.includes(`<${r.edit}>`);
-      if (r.state === "done" && !here && !w.lost.has(`${file}<${r.edit}>`)) return `${file}: 直したと言った ${r.edit} が消えた。今=${now}`;
-      if (["stopped", "interrupted", "conflict"].includes(r.state) && here) return `${file}: ${r.state} と言った ${r.edit} が残っている。今=${now}`;
-      if (["thinking", "applying", "reverting"].includes(r.state) && r.state !== "thinking") return `${r.edit} が途中のまま ${r.state}`;
-    }
-  }
-  if (w.tmps.size > 0) return `一時ファイルが残った ${[...w.tmps.keys()].join(",")}`;
+/** 記録の1行（どの直しが、どのファイルで、どうなったと言ったか）が、今の中身と合っているか。here は、その直しが今入っているか */
+function rowBroken(r: Told, here: boolean, lost: boolean, now: string | null): string | null {
+  if (r.state === "done" && !here && !lost) return `${r.file}: 直したと言った ${r.edit} が消えた。今=${now}`;
+  if (["stopped", "interrupted", "conflict"].includes(r.state) && here) return `${r.file}: ${r.state} と言った ${r.edit} が残っている。今=${now}`;
+  if (["applying", "reverting"].includes(r.state)) return `${r.edit} が途中のまま ${r.state}`;
   return null;
+}
+/** 今のディスクは、「人が最後に書いた物」と「直したと言った直し」だけで説明できるか。だめなら理由 */
+type Told = { edit: string; file: string; state: string };
+/** 1つのファイルの今の中身は、説明がつくか */
+function fileBroken(w: ReturnType<typeof world>, file: string, rows: readonly Told[], edits: Edits): string | null {
+  const now = w.disk.get(file) ?? null;
+  // どちらが新しいか決められず、取っておいた中身が人の最後の保存なら、捨てていないのでよい
+  if (edits.saved().some((s) => s.file === file && s.content === w.human.get(file))) w.human.set(file, now);
+  if (strip(now) !== strip(w.human.get(file) ?? null)) return `${file}: 人の保存が消えた。今=${now} 人=${w.human.get(file)}`;
+  const tags = tagsOf(now);
+  if (new Set(tags).size !== tags.length) return `${file}: 同じ直しが2回入った ${now}`;
+  const mine = rows.filter((r) => r.file === file);
+  return mine.map((r) => rowBroken(r, tags.includes(`<${r.edit}>`), w.lost.has(`${file}<${r.edit}>`), now)).find((why) => why !== null) ?? null;
+}
+function broken(w: ReturnType<typeof world>, db: Database, edits: Edits): string | null {
+  const rows = db.query<Told, []>("select w.edit, w.file, e.state from written w join edit e on e.id = w.edit").all();
+  for (const file of FILES) {
+    const why = fileBroken(w, file, rows, edits);
+    if (why) return why;
+  }
+  return w.tmps.size > 0 ? `一時ファイルが残った ${[...w.tmps.keys()].join(",")}` : null;
 }
 /** 種から決まる乱数（同じ種なら、同じ順番になる） */
 function rng(seed: number) {
@@ -102,66 +109,90 @@ function rng(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-/** 頼む、当てる、止める、人の保存、強制終了を、種の順に混ぜて動かす。約束が破れたら、その理由を返す */
-function simulate(seed: number, steps: number): string | null {
-  const random = rng(seed);
-  const int = (n: number) => Math.floor(random() * n);
-  const w = world(random);
-  const db = new Database(":memory:");
-  for (const f of FILES) {
-    if (f === "c" && random() < 0.5) continue;
-    w.disk.set(f, `orig-${f}`);
-    w.human.set(f, `orig-${f}`);
+/** 乱数で動かす1回ぶんの世界。本体（edits）は、落ちるたびに作り直す */
+class Sim {
+  readonly w: ReturnType<typeof world>;
+  readonly db = new Database(":memory:");
+  edits: Edits;
+  made = 0;
+  readonly thinking: string[] = [];
+  readonly all: string[] = [];
+  readonly random: () => number;
+  constructor(random: () => number) {
+    this.random = random;
+    this.w = world(random);
+    for (const f of FILES) {
+      if (f === "c" && random() < 0.5) continue;
+      this.w.disk.set(f, `orig-${f}`);
+      this.w.human.set(f, `orig-${f}`);
+    }
+    this.w.knobs.slip = random() < 0.5 ? 0.15 : 0;
+    this.edits = this.boot();
   }
-  w.knobs.slip = random() < 0.5 ? 0.15 : 0;
-  let edits = new Edits(db, w.files, mergeTags);
-  let made = 0;
-  const thinking: string[] = [];
-  const all: string[] = [];
+  int(n: number) {
+    return Math.floor(this.random() * n);
+  }
+  boot() {
+    return new Edits(this.db, this.w.files, mergeTags);
+  }
   /** 落ちたら、起こし直す（起こし直しの途中でも落ちうる） */
-  const guarded = (act: () => void) => {
+  guarded(act: () => void) {
     try {
       act();
     } catch (why) {
       if (!(why instanceof Crash)) throw why;
-      for (;;) {
-        try {
-          edits = new Edits(db, w.files, mergeTags);
-          break;
-        } catch (again) {
-          if (!(again instanceof Crash)) throw again;
-        }
-      }
-    }
-  };
-  for (let i = 0; i < steps; i++) {
-    const x = int(100);
-    if (x < 25) {
-      const id = `r${++made}`;
-      const picked = FILES.filter(() => random() < 0.5);
-      guarded(() => {
-        if (edits.begin(id, picked.length ? picked : ["b"])) thinking.push(id);
-        all.push(id);
-      });
-    } else if (x < 55) {
-      const id = thinking.splice(int(thinking.length), 1)[0];
-      if (id) guarded(() => void edits.apply(id, add(id)));
-    } else if (x < 70) {
-      const id = all[int(all.length)];
-      if (id) guarded(() => void edits.cancel(id));
-    } else if (x < 85) w.humanSave(FILES[int(FILES.length)] ?? "a", random() < 0.3);
-    else if (x < 93) w.knobs.crashIn = 1 + int(12);
-    else guarded(() => void (edits = new Edits(db, w.files, mergeTags)));
-    if (w.knobs.crashIn < 0) {
-      const why = broken(w, db, edits);
-      if (why) return `種 ${seed} の ${i} 歩目: ${why}`;
+      while (!this.reboot());
     }
   }
+  /** 起こし直す。その途中で落ちたら false */
+  private reboot(): boolean {
+    try {
+      this.edits = this.boot();
+      return true;
+    } catch (again) {
+      if (!(again instanceof Crash)) throw again;
+      return false;
+    }
+  }
+  ask() {
+    const id = `r${++this.made}`;
+    const picked = FILES.filter(() => this.random() < 0.5);
+    this.guarded(() => {
+      if (this.edits.begin(id, picked.length ? picked : ["b"])) this.thinking.push(id);
+      this.all.push(id);
+    });
+  }
+  answer() {
+    const id = this.thinking.splice(this.int(this.thinking.length), 1)[0];
+    if (id) this.guarded(() => void this.edits.apply(id, add(id)));
+  }
+  cancel() {
+    const id = this.all[this.int(this.all.length)];
+    if (id) this.guarded(() => void this.edits.cancel(id));
+  }
+  /** 100のうちの x で、次に起きる事を選ぶ: 頼む25、当てる30、止める15、人の保存15、強制終了の予約8、起こし直し7 */
+  step(x: number) {
+    if (x < 25) this.ask();
+    else if (x < 55) this.answer();
+    else if (x < 70) this.cancel();
+    else if (x < 85) this.w.humanSave(FILES[this.int(FILES.length)] ?? "a", this.random() < 0.3);
+    else if (x < 93) this.w.knobs.crashIn = 1 + this.int(12);
+    else this.guarded(() => void (this.edits = this.boot()));
+  }
+}
+/** 頼む、当てる、止める、人の保存、強制終了を、種の順に混ぜて動かす。約束が破れたら、その理由を返す */
+function simulate(seed: number, steps: number): string | null {
+  const sim = new Sim(rng(seed));
+  for (let i = 0; i < steps; i++) {
+    sim.step(sim.int(100));
+    const why = sim.w.knobs.crashIn < 0 ? broken(sim.w, sim.db, sim.edits) : null;
+    if (why) return `種 ${seed} の ${i} 歩目: ${why}`;
+  }
   // 静まらせる: 新しい故障を止め、起こし直す。食い違いが1つも残ってはいけない
-  w.knobs.crashIn = -1;
-  w.knobs.slip = 0;
-  edits = new Edits(db, w.files, mergeTags);
-  return broken(w, db, edits);
+  sim.w.knobs.crashIn = -1;
+  sim.w.knobs.slip = 0;
+  sim.edits = sim.boot();
+  return broken(sim.w, sim.db, sim.edits);
 }
 const setup = (first: Record<string, string>) => {
   const w = world(() => 1);
