@@ -10,6 +10,7 @@ import { evidence } from "./evidence.mjs";
 import { marks } from "./marks.mjs";
 import { look } from "./look.mjs";
 import { point } from "./point.mjs";
+import { reopen } from "./reopen.mjs";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
@@ -114,7 +115,7 @@ function relayHot(server) {
 }
 
 /** 枠の画面の先頭に入れる小さなコード。Viteの知らせの道だけを、読むだけの道に差し替える（アプリ自身のWebSocketは触らない） */
-const HOT_SHIM = `(()=>{const N=window.WebSocket;class S extends EventTarget{constructor(){super();this.OPEN=1;this.readyState=0;this.es=new EventSource(${JSON.stringify(HOT)}+"?since="+Math.floor(performance.timeOrigin));this.es.onopen=()=>{this.readyState=1;this.dispatchEvent(new Event("open"))};this.es.onmessage=(e)=>this.dispatchEvent(new MessageEvent("message",{data:e.data}))}send(){}close(){this.es.close();this.readyState=3;this.dispatchEvent(new Event("close"))}}window.WebSocket=new Proxy(N,{construct:(t,a)=>a[1]==="vite-hmr"?new S():new t(...a)})})();`;
+const HOT_SHIM = `(()=>{const N=window.WebSocket;class S extends EventTarget{constructor(){super();this.OPEN=1;this.readyState=0;this.es=new EventSource(${JSON.stringify(HOT)}+"?since="+Math.floor(performance.timeOrigin));this.es.onopen=()=>{this.readyState=1;this.dispatchEvent(new Event("open"))};this.es.onmessage=(e)=>{window.dispatchEvent(new CustomEvent("onecoat:hot",{detail:e.data}));this.dispatchEvent(new MessageEvent("message",{data:e.data}))}}send(){}close(){this.es.close();this.readyState=3;this.dispatchEvent(new Event("close"))}}window.WebSocket=new Proxy(N,{construct:(t,a)=>a[1]==="vite-hmr"?new S():new t(...a)})})();`;
 
 /** 調べるときだけ（MIRROR_TALK=1）、つなぎと変化を1行ずつ出す。秘密の名前は出さない */
 function talk(line) {
@@ -162,7 +163,7 @@ const server = await createServer({
   clearScreen: false,
   logLevel: "warn",
   // 指紋は、印を足す前の、ファイルそのままの中身から取る（先に並べた物が先に動く）
-  plugins: [guard(secret), ...evidence(root), marks(root), point(), look()],
+  plugins: [guard(secret), ...evidence(root), marks(root), point(), look(), reopen()],
   server: { host: "127.0.0.1", port: 0, cors: false, open: false },
 }).catch((e) => fail(`Vite+ を起こせない: ${e?.message ?? e}`));
 await server.listen();

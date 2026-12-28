@@ -29,3 +29,12 @@ export const mirrorStage = async () => {
   const alive = hear((said) => said === "fixture-alive");
   return { el, alive, frameOf: (slot: number) => `http://f${slot}-${up.secret}.localhost:${up.port}/` };
 };
+/** 映しているアプリの入口のファイルを直して保存し、frames 枚の枠が、直したあとのコードで動き出すのを待つ（30秒まで） */
+export const mirrorEdited = async (frames: number) => {
+  const edited = hear((said) => said === "fixture-edited");
+  const saved = await commands.mirrorEdit();
+  if (!saved) throw new Error("映しているアプリのファイルを直せない");
+  for (let i = 0; i < 300 && edited.count() < frames; i++) await new Promise((r) => setTimeout(r, 100));
+  edited.stop();
+  return edited.count();
+};

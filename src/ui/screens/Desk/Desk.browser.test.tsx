@@ -1,7 +1,6 @@
 import { render } from "@solidjs/web";
 import { expect, test, vi } from "vitest";
-import { commands } from "vitest/browser";
-import { hear, mirrorStage, three } from "../../../../checks/browser-kit";
+import { hear, mirrorEdited, mirrorStage, three } from "../../../../checks/browser-kit";
 import { text } from "./Desk.text";
 import "../../design/theme.css";
 import { writePoint, type Pointed } from "../../../data/point";
@@ -59,10 +58,7 @@ test("映すアプリを選ぶと、その画面がキャンバスに並ぶ", as
 }, 60_000);
 test("映したアプリのファイルを直して保存すると、キャンバスの画面が変わる", async () => {
   const desk = await mirrored();
-  const edited = hear((said) => said === "fixture-edited");
-  expect(await commands.mirrorEdit()).toBe(true);
-  await expect.poll(() => edited.count(), { timeout: 30_000 }).toBe(3);
-  edited.stop();
+  expect(await mirrorEdited(3)).toBe(3);
   desk.stop();
 }, 90_000);
 test("キャンバスを動かして戻しても、映した画面は読み直さない", async () => {

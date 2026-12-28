@@ -50,6 +50,7 @@ addEventListener("message", (e) => {
     const typed = document.querySelector<HTMLInputElement>("#typed");
     if (typed) typed.value = "abc";
     document.querySelector<HTMLDetailsElement>("#open")?.setAttribute("open", "");
+    if (document.querySelector("#menu")?.getAttribute("aria-expanded") !== "true") press("menu", 1);
   }
   if (e.data === "fixture-state-set" || e.data === "fixture-state-ask") {
     // 押した結果が画面に出るのは少しあと。待ってから読む
@@ -57,7 +58,11 @@ addEventListener("message", (e) => {
       const text = (id: string) => document.querySelector(`#${id}`)?.textContent ?? "?";
       const typed = document.querySelector<HTMLInputElement>("#typed")?.value ?? "?";
       const open = document.querySelector<HTMLDetailsElement>("#open")?.open ?? false;
-      parent.postMessage(`fixture-state part:${text("part")} inner:${text("inner")} side:${text("side")} typed:${typed} open:${String(open)}`, "*");
+      const menu = document.querySelector("#menu")?.getAttribute("aria-expanded") ?? "?";
+      parent.postMessage(
+        `fixture-state part:${text("part")} inner:${text("inner")} side:${text("side")} typed:${typed} open:${String(open)} menu:${menu}`,
+        "*",
+      );
     }, 100);
   }
 });
