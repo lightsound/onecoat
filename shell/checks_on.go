@@ -26,7 +26,7 @@ func tryArgs(args []string) bool {
 }
 
 // startSelftest は、SELFTEST があれば、本物の窓の通しの確かめを始める。最初の移動の前に呼ぶ。
-func startSelftest(w, stop *mygo.Window, isolation string) {
+func startSelftest(w, stop, check *mygo.Window, isolation string) {
 	if os.Getenv("SELFTEST") == "" {
 		return
 	}
@@ -38,5 +38,5 @@ func startSelftest(w, stop *mygo.Window, isolation string) {
 	// 読み込みが終わった知らせを、最初の移動の前から聞いておく
 	loaded := make(chan struct{}, 16)
 	w.Page().OnDidFinishLoad(func() { loaded <- struct{}{} })
-	go selftest(w, loaded, stop)
+	go selftest(w, loaded, stop, check)
 }

@@ -11,7 +11,7 @@ const app = join(tmp, "app");
 cpSync(root + "mirror/fixture", app, { recursive: true });
 symlinkSync(root + "node_modules", join(app, "node_modules"));
 // 通ったときに見せる行（測った数字の行）の、始まりの言葉
-const TOLD = ["直して保存してから", "指紋", "守り", "使い回し", "枠", "止める", "起こし直す", "指す", "見た目", "状態"];
+const TOLD = ["直して保存してから", "指紋", "守り", "使い回し", "枠", "止める", "起こし直す", "隠れ", "指す", "見た目", "状態"];
 const go = (cmd: string[], env: Record<string, string> = {}) => {
   const r = Bun.spawnSync(cmd, { cwd: root, env: { ...process.env, ...env }, timeout: 240_000 });
   if (r.success) {
