@@ -2,12 +2,10 @@
 import { afterAll, beforeAll, expect, mock, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { Schema } from "effect";
-import { ToShell } from "../../contract/shell";
+import { heard } from "../../checks/core-kit";
 import type { Run } from "../../contract/page";
 import type { Ask } from "../ui/types";
 const root = Bun.fileURLToPath(new URL("../..", import.meta.url));
-const read = Schema.decodeUnknownSync(Schema.fromJsonString(ToShell));
 const pages = new Map<number, (line: string) => void>();
 let last = 0,
   drop = 0; // 画面へ届けずに捨てる通の数
@@ -16,17 +14,7 @@ const built = Bun.spawnSync(["bun", "build", "core/main.ts", "--target=bun", `--
 if (!built.success) throw new Error(built.stderr.toString());
 const core = Bun.spawn(["bun", `${db}.js`, db], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
 void (async () => {
-  let rest = "";
-  const text = new TextDecoder();
-  for await (const c of core.stdout) {
-    rest += text.decode(c, { stream: true });
-    const lines = rest.split("\n");
-    rest = lines.pop() ?? "";
-    for (const l of lines) {
-      const m = read(l);
-      if (m.t === "page" && !(drop > 0 && drop--)) pages.get(m.page)?.(m.body);
-    }
-  }
+  for await (const m of heard(core.stdout)) if (m.t === "page" && !(drop > 0 && drop--)) pages.get(m.page)?.(m.body);
 })();
 const run = async (cmd: string, args: unknown[]) => {
   if (cmd === "Core.Open") {
