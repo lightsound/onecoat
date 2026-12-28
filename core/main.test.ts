@@ -205,7 +205,7 @@ test("作業机が、全部の枠に映ったと答えたら、返事に何も�
 const claudeSays = (reply: string) =>
   `await Bun.stdin.text();\nconsole.log(JSON.stringify({ type: "result", result: ${JSON.stringify(reply)}, usage: { input_tokens: 1, output_tokens: 1 } }));`;
 /** 指した所を、にせのClaude Codeに直してもらい、終わったときの状態、返事、コードを返す */
-async function askClaudeOnce(fakeClaude: string) {
+async function askClaudeOnce(fakeClaude: string, more: (dir: string) => void = () => {}) {
   const { writeFileSync } = await import("node:fs");
   const { join } = await import("node:path");
   let asked = false;
@@ -220,22 +220,43 @@ async function askClaudeOnce(fakeClaude: string) {
     },
     // にせのClaude Codeを置き、本体を ONECOAT_AI=claude で起こして、これを Claude Code として動かさせる
     (dir) => {
+      more(dir);
       writeFileSync(join(dir, "claude"), `#!/usr/bin/env bun\n${fakeClaude}\n`, { mode: 0o755 });
       return { ONECOAT_AI: "claude", ONECOAT_CLAUDE: join(dir, "claude") };
     },
   );
-  return { state: r.states.get("a"), said: r.said.get("a") ?? "", code: r.code };
+  return { state: r.states.get("a"), said: r.said.get("a") ?? "", code: r.code, notes: r.notes };
 }
 test("Claude Codeにつなぐ形: 返ってきた短い命令でコードが変わる。質問が返ったら、直さずに質問を見せる。動かなければ、理由を見せる", async () => {
   const done = await askClaudeOnce(claudeSays("FILE src/Card.tsx\nSET button8 `rounded-sm` => `rounded-lg`"));
   expect(done.state).toBe("done");
   expect(done.code).toBe(CARD.replace("rounded-sm", "rounded-lg"));
   const asks = await askClaudeOnce(claudeSays("ASK どのくらい丸くしますか？"));
-  expect(asks).toEqual({ state: "failed", said: "直していません。AIからの質問: どのくらい丸くしますか？", code: CARD });
+  expect(asks).toMatchObject({ state: "failed", said: "直していません。AIからの質問: どのくらい丸くしますか？", code: CARD });
   const broken = await askClaudeOnce(`console.error("Please run /login"); process.exit(1);`);
   expect(broken.state).toBe("failed");
   expect(broken.said).toContain("Claude Codeにログインしていません");
   expect(broken.code).toBe(CARD);
+}, 30_000);
+test("Claude Codeには、指した部品を使っている画面、その仕様の文も見せ、見せた物を記録に残す（19番）", async () => {
+  const { writeFileSync, readFileSync, mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  // にせのClaude Codeは、受け取った頼みの文を、決めたファイルに残す（作業用のフォルダーは、終わると消えるので、別の場所）
+  const kept = join(mkdtempSync(join(tmpdir(), "onecoat-prompt-")), "prompt.txt");
+  const keeps = `await Bun.write(${JSON.stringify(kept)}, await Bun.stdin.text());\nconsole.log(JSON.stringify({ type: "result", result: "FILE src/Card.tsx\\nSET button8 \`rounded-sm\` => \`rounded-lg\`" }));`;
+  const done = await askClaudeOnce(keeps, (dir) => {
+    writeFileSync(join(dir, "app/src/Home.tsx"), 'import { Card } from "./Card";\nexport default () => <Card />;\n');
+    writeFileSync(join(dir, "app/src/Home.md"), "- 部屋のカードが出る\n");
+  });
+  expect(done.state).toBe("done");
+  const prompt = readFileSync(kept, "utf8");
+  expect(prompt).toContain("--- src/Card.tsx\n");
+  expect(prompt).toContain("used in 1 other file(s): src/Home.tsx");
+  expect(prompt).toContain("--- src/Home.tsx (uses the file above");
+  expect(prompt).toContain("- 部屋のカードが出る");
+  expect(prompt).toContain("Request: 角を丸く");
+  expect(done.notes[0]?.note).toMatchObject({ is: "ai", ai: "claude", prompt: "fix-2", shown: ["src/Card.tsx", "src/Home.tsx", "src/Home.md"] });
 }, 30_000);
 test("当てられない頼みは「直していない」になり、コードは変わらない", async () => {
   let asked = false;

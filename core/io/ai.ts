@@ -1,5 +1,6 @@
 // AIに頼む所。ふだん（確かめ、試し）は、にせのAI。ONECOAT_AI=claude のときだけ、本物のClaude Codeに頼む（4番）。
 import { Effect } from "effect";
+import { NOTHING, type Around } from "../rules/around";
 import { fixPrompt, PROMPT_VERSION, readReply, SETTINGS, type Seen } from "../rules/ask";
 import type { Usage } from "../rules/notes";
 import { askClaude, findClaude } from "./claude";
@@ -27,7 +28,7 @@ const standIn = (text: string, shown?: Seen): Effect.Effect<Answer> =>
     Effect.delay(text.startsWith("ゆっくり") ? "30 seconds" : "20 millis"),
   );
 /** 本物のClaude Code。指した所があるときだけ直す。うまくいかないときは、失敗にせず、stop に理由を入れて返す */
-const real = (text: string, shown: Seen | undefined, problem: string | null, cwd: string): Effect.Effect<Answer> => {
+const real = (text: string, shown: Seen | undefined, problem: string | null, cwd: string, near: () => Around): Effect.Effect<Answer> => {
   const { model, effort, retry } = SETTINGS.fix;
   const used = problem === null ? effort : retry;
   const none = (stop: string, usage: Usage | null = null): Answer => ({
@@ -40,7 +41,7 @@ const real = (text: string, shown: Seen | undefined, problem: string | null, cwd
   if (!shown) return Effect.succeed(none("まだ、指した所への頼みだけを直せます。画面の1か所を押して指してから、頼んでください"));
   const bin = findClaude(process.env);
   if (bin === null) return Effect.succeed(none("Claude Codeが見つかりません。ターミナルで claude が動くか確かめてください"));
-  return askClaude({ ...fixPrompt(text, shown, problem), model, effort: used }, { bin, cwd }).pipe(
+  return askClaude({ ...fixPrompt(text, shown, problem, near()), model, effort: used }, { bin, cwd }).pipe(
     Effect.map((r): Answer => {
       const read = readReply(r.text);
       if ("question" in read) return none(`AIからの質問: ${read.question}`, r.usage);
@@ -49,10 +50,13 @@ const real = (text: string, shown: Seen | undefined, problem: string | null, cwd
     Effect.catch((why) => Effect.succeed(none(why))),
   );
 };
-/** AIに頼む。cwd は、Claude Codeを動かす空のフォルダー（無ければ、いつもにせのAI）。かかった秒数を、記録用に添える */
-export const answer = (text: string, shown?: Seen, problem: string | null = null, cwd = ""): Effect.Effect<Answer> =>
+/**
+ * AIに頼む。cwd は、Claude Codeを動かす空のフォルダー（無ければ、いつもにせのAI）。かかった秒数を、記録用に添える。
+ * near は、指した部品のまわりを集める係（19番）。本物のAIに頼むときだけ呼ぶ（にせのAIは読まないので、集めない）
+ */
+export const answer = (text: string, shown?: Seen, problem: string | null = null, cwd = "", near: () => Around = () => NOTHING): Effect.Effect<Answer> =>
   Effect.suspend(() => {
     const started = performance.now();
-    const asked = process.env["ONECOAT_AI"] === "claude" && cwd !== "" ? real(text, shown, problem, cwd) : standIn(text, shown);
+    const asked = process.env["ONECOAT_AI"] === "claude" && cwd !== "" ? real(text, shown, problem, cwd, near) : standIn(text, shown);
     return Effect.map(asked, (a) => (a.meta ? { ...a, meta: { ...a.meta, seconds: (performance.now() - started) / 1000 } } : a));
   });
