@@ -74,14 +74,20 @@ func storePath() (string, error) {
 // checkWindow は、確かめ用の窓の置き方。
 // Mac以外: 見えない窓。Linuxでは、これで中の枠が動く。
 // Mac: 見えない窓だと、中の枠が止まることが多い（GitHubが貸すMacで、5回のうち4回。docs/unverified.md の S-10）。
-// そこで、枠なしの窓を画面の外（左上のずっと先）に出しておく。人の目には入らないが、Macは「出ている窓」として扱う（Q33の1の答え、2026-12-27）。
+// 画面の外に置く形も試したが、Macが窓を画面の中へ動かし、白い窓がキャンバスにかぶさった（2026-12-28、GitHubが貸すMacの画面全体の絵で分かった）。
+// そこで、画面の中に、ほぼ透明で、押しても下に通る窓として出す。人の目には入らず、Macは「出ている窓」として扱う。
+// いつも手前に置くのは、キャンバスの窓の下に隠れると、隠した窓と同じに止まるため（Q33の1の答えの「人の目に入らない形」を保つ）。
 func checkWindow() mygo.WindowOptions {
 	o := mygo.WindowOptions{Title: "Onecoat 確かめ", Width: 1200, Height: 800, UseContentSize: true, DisableClose: true}
 	if runtime.GOOS != "darwin" {
 		o.Hidden = true
 		return o
 	}
-	o.Position = &mygo.Point{X: -6000, Y: -6000}
+	o.Position = &mygo.Point{X: 0, Y: 0}
+	o.Opacity = checkOpacity
+	o.IgnoreMouseEvents = true
+	o.AlwaysOnTop = true
+	o.DisableShadow = true
 	o.Frameless = true
 	o.DisableFocus = true
 	o.DisableResize = true
@@ -89,6 +95,9 @@ func checkWindow() mygo.WindowOptions {
 	o.DisableMaximize = true
 	return o
 }
+
+// checkOpacity は、確かめ用の窓の濃さ。0 は「決めていない」の意味になり、ふつうの濃さになるので、目に見えない小さな数にする（256段の1段より薄い）。
+const checkOpacity = 0.003
 
 func main() {
 	if len(os.Args) > 2 && os.Args[1] == "--echo" {
@@ -137,7 +146,7 @@ func main() {
 		fmt.Println("サイト分離（確かめ用の窓）:", siteIsolation(check.Page().NativeHandle()))
 		w.OnClosed(func() { mygo.App.Quit() })
 		// 本物の窓の通しの確かめ。配るアプリには入らない（最初の移動の前に呼ぶ）
-		startSelftest(w, stop, set)
+		startSelftest(w, stop, check, set)
 		if err := w.Page().LoadURL("/"); err != nil {
 			log.Fatal(err)
 		}
