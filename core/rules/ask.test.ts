@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { NOTHING } from "./around";
-import { fixPrompt, readReply } from "./ask";
+import { effortOf, fixPrompt, readReply } from "./ask";
 import { parse } from "./commands";
 const seen = { file: "src/Card.tsx", view: 'button8|      <button class="rounded-sm">入る</button>', name: "button8" };
 test("頼みの文には、名札つきのコード、指した名札、頼みが入る。直させるときは、落ちた理由も入る", () => {
@@ -33,4 +33,10 @@ test("名指しされた物を見せたあとの頼みの文には、その中�
   expect(second).toContain("--- src/theme.css (you asked for it; for context only, do not edit it)\n:root { --radius: 4px; }");
   expect(second).toContain("--- .env (you asked for it, but it cannot be shown)");
   expect(second).toContain("Do not reply with NEED again");
+});
+test("考える量は、ふだんは低。直させるときは1段上。「じっくり」と頼めば、その1回だけ、もう1段上（いちばん上で止まる）", () => {
+  expect(effortOf("角を丸く", false)).toBe("low");
+  expect(effortOf("角を丸く", true)).toBe("medium");
+  expect(effortOf("じっくり考えて、角を丸く", false)).toBe("medium");
+  expect(effortOf("じっくり考えて、角を丸く", true)).toBe("high");
 });

@@ -1,7 +1,7 @@
 // AIに頼む所。ふだん（確かめ、試し）は、にせのAI。ONECOAT_AI=claude のときだけ、本物のClaude Codeに頼む（4番）。
 import { Effect } from "effect";
 import { NOTHING, type Around } from "../rules/around";
-import { fixPrompt, PROMPT_VERSION, readReply, SETTINGS, type Seen } from "../rules/ask";
+import { effortOf, fixPrompt, PROMPT_VERSION, readReply, SETTINGS, type Seen } from "../rules/ask";
 import type { Usage } from "../rules/notes";
 import { askClaude, findClaude } from "./claude";
 import type { Answer } from "./fix";
@@ -37,8 +37,8 @@ const plus = (a: Usage, b: Usage): Usage => ({
 /** まわりを集める係。want は、AIが名指ししたファイル（無ければ空） */
 export type Near = (want: readonly string[]) => Around;
 const real = (text: string, shown: Seen | undefined, problem: string | null, cwd: string, near: Near): Effect.Effect<Answer> => {
-  const { model, effort, retry } = SETTINGS.fix;
-  const used = problem === null ? effort : retry;
+  const { model } = SETTINGS.fix;
+  const used = effortOf(text, problem !== null);
   const none = (stop: string, usage: Usage | null = null): Answer => ({
     said: "",
     screens: [],
