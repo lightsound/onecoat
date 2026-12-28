@@ -42,3 +42,10 @@ test("選んだ部品だけを写し、命令への道は _bin に置く", () =>
   expect(readdirSync(join(at, "_bin"))).toEqual(["a"]);
   expect(readlinkSync(join(at, "_bin", "a"))).toBe("../a/cli.js");
 });
+test("使う側が一緒に入れておく約束の部品（peerDependencies）も選ぶ。入っていない物は飛ばす", () => {
+  const top = tree({
+    "ui/package.json": { peerDependencies: { core: "1", "not-installed": "1" } },
+    "core/package.json": {},
+  });
+  expect(partsFor(top, ["ui"])).toEqual(["node_modules/core", "node_modules/ui"]);
+});
