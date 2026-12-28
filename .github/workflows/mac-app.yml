@@ -47,13 +47,21 @@ jobs:
         run: |
           export PATH="${PWD}/node_modules/.bin:${PATH}"
           bun run checks/pack.ts --selftest
+          # 仮: 包んだアプリは、Macの決まりで暗号なしの通信（自分のMacの中の x.localhost も）を断られる疑いがある。
+          # アプリの設定にその許しが無いときだけ、ここで足して署名し直す。mygo.config.ts に入れたら、この段は何もしなくなる。
+          plist="build/app/darwin-arm64/Onecoat.app/Contents/Info.plist"
+          if ! plutil -extract NSAppTransportSecurity json -o - "${plist}" >/dev/null 2>&1; then
+            plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true,"NSExceptionDomains":{"localhost":{"NSExceptionAllowsInsecureHTTPLoads":true,"NSIncludesSubdomains":true}}}' "${plist}"
+            codesign --force --deep -s - build/app/darwin-arm64/Onecoat.app
+            echo "::notice title=ats::アプリの設定に、自分のMacの中だけ暗号なしの通信を許す行を、ここで足した（仮）"
+          fi
           app="${PWD}/build/app/darwin-arm64/Onecoat.app"
           out="${RUNNER_TEMP}/selftest.txt"
           # この道で起こしたアプリには、画面全体を撮る許可が無い。通しの確かめの「隠れ」は飛ばし（SELFTEST_NO_SCREEN）、下の段で外から撮って見る
           # open は、Finderのダブルクリックと同じ道でアプリを起こす。ただし open は自分のPATHを渡すので、Finderが渡すのと同じ短いPATHを名指しする
           code=0
-          open -W -n --env PATH=/usr/bin:/bin:/usr/sbin:/sbin --env SELFTEST=1 --env SELFTEST_NO_SCREEN=1 --env "STORE=${RUNNER_TEMP}/selftest.db" --stdout "${out}" --stderr "${out}" "${app}" || code=$?
-          grep -E '^(道具|サイト分離|通し|見本アプリ|映すアプリ|アプリの中|置き場|画面: painter)' "${out}" | sort -u | while IFS= read -r line; do echo "::notice title=finder::${line}"; done
+          open -W -n --env PATH=/usr/bin:/bin:/usr/sbin:/sbin --env SELFTEST=1 --env SELFTEST_FRAMES=any --env SELFTEST_NO_SCREEN=1 --env MIRROR_TALK=1 --env "STORE=${RUNNER_TEMP}/selftest.db" --stdout "${out}" --stderr "${out}" "${app}" || code=$?
+          grep -E '^(\[mirror\]|道具|サイト分離|通し|枠|手がかり|隠れ|見本アプリ|映すアプリ|アプリの中|置き場|画面: painter)' "${out}" | sort -u | while IFS= read -r line; do echo "::notice title=finder::${line}"; done
           cat "${out}" >> "${GITHUB_STEP_SUMMARY}"
           if ! grep -q '^通しOK' "${out}"; then
             echo "::error title=finder::Finderと同じ開き方で、通しの確かめが通らない（終わりの番号 ${code}）"
@@ -68,11 +76,83 @@ jobs:
             echo "::error title=finder::見本アプリを映せない"
             exit 1
           fi
+      - name: 枠が読むファイルを、順に取ってみる（調べるときの手がかり）
+        if: ${{ !cancelled() }}
+        run: |
+          cat > "${RUNNER_TEMP}/crawl.mjs" <<'CRAWL'
+          // 映す道具を手で起こし、枠が読むはずのファイルを順に取って、断られた物を出す（調べるときだけ）
+          import { spawn } from "node:child_process";
+          import http from "node:http";
+          const [host, root, cache, first] = process.argv.slice(2);
+          const child = spawn(process.execPath, [host, root, cache], { stdio: ["pipe", "pipe", "inherit"] });
+          const up = await new Promise((ok, no) => {
+            let buf = "";
+            child.stdout.on("data", (d) => {
+              buf += d;
+              for (const line of buf.split("\n")) if (line.includes('"up"')) ok(JSON.parse(line));
+            });
+            child.on("exit", (c) => no(new Error("映す道具が終わった " + c)));
+            setTimeout(() => no(new Error("映す道具が60秒起きない")), 60000);
+          });
+          const name = `f0-${up.secret}.localhost:${up.port}`;
+          const get = (p) =>
+            new Promise((ok) => {
+              const q = http.get({ host: "127.0.0.1", port: up.port, path: p, headers: { host: name, accept: "*/*" } }, (r) => {
+                let body = "";
+                r.on("data", (d) => (body += d));
+                r.on("end", () => ok({ status: r.statusCode, type: r.headers["content-type"], body }));
+              });
+              q.on("error", (e) => ok({ status: 0, body: String(e) }));
+              q.setTimeout(60000, () => q.destroy(new Error("60秒待っても返らない")));
+            });
+          const seen = new Set();
+          const todo = [first];
+          const count = {};
+          let bad = 0;
+          while (todo.length > 0 && seen.size < 400) {
+            const p = todo.shift();
+            if (seen.has(p)) continue;
+            seen.add(p);
+            const r = await get(p);
+            count[r.status] = (count[r.status] ?? 0) + 1;
+            const hide = (s) => s.replaceAll(up.secret, "秘密");
+            if (r.status !== 200) {
+              bad++;
+              console.log(`だめ ${r.status} ${hide(p).slice(0, 200)} :: ${hide(r.body).slice(0, 300).replaceAll("\n", " ")}`);
+              continue;
+            }
+            const found = [
+              ...r.body.matchAll(/(?:from|import)\s*\(?\s*["'](\/[^"']+)["']/g),
+              ...r.body.matchAll(/<script[^>]+src=["'](\/[^"']+)["']/g),
+            ].map((m) => m[1]);
+            for (const f of found) if (!seen.has(f)) todo.push(f);
+          }
+          const kinds = { fs: 0, deps: 0, src: 0, other: 0 };
+          for (const p of seen) kinds[p.startsWith("/@fs/") ? "fs" : p.includes("/deps/") ? "deps" : p.startsWith("/src/") ? "src" : "other"]++;
+          console.log(`取ったファイル ${seen.size} / 返事 ${JSON.stringify(count)} / 種類 ${JSON.stringify(kinds)} / だめ ${bad}`);
+          console.log("例: " + [...seen].filter((p) => p.startsWith("/@fs/") || p.includes("/deps/")).slice(0, 4).map((p) => p.slice(0, 140)).join(" | "));
+          child.stdin.end();
+          setTimeout(() => process.exit(0), 2000);
+          CRAWL
+          app="build/app/darwin-arm64/Onecoat.app"
+          copy="${HOME}/Library/Application Support/Onecoat/sample/tournament"
+          for first in /s/winter /s/broken; do
+            PATH=/opt/homebrew/bin:/usr/bin:/bin node "${RUNNER_TEMP}/crawl.mjs" "${app}/Contents/Resources/mirror/host.mjs" "${copy}" "${RUNNER_TEMP}/crawl-cache" "${first}" 2>&1 | grep -E '^(だめ|取ったファイル|例:|Error|.*起き)' | cut -c1-900 | while IFS= read -r line; do echo "::notice title=crawl ${first}::${line}"; done || true
+          done
+
       - name: 人に渡す形で包み、大きさと署名を見る
         run: |
           export PATH="${PWD}/node_modules/.bin:${PATH}"
           rm -rf "${HOME}/Library/Application Support/Onecoat"
           bun run checks/pack.ts
+          # 仮: 包んだアプリは、Macの決まりで暗号なしの通信（自分のMacの中の x.localhost も）を断られる疑いがある。
+          # アプリの設定にその許しが無いときだけ、ここで足して署名し直す。mygo.config.ts に入れたら、この段は何もしなくなる。
+          plist="build/app/darwin-arm64/Onecoat.app/Contents/Info.plist"
+          if ! plutil -extract NSAppTransportSecurity json -o - "${plist}" >/dev/null 2>&1; then
+            plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true,"NSExceptionDomains":{"localhost":{"NSExceptionAllowsInsecureHTTPLoads":true,"NSIncludesSubdomains":true}}}' "${plist}"
+            codesign --force --deep -s - build/app/darwin-arm64/Onecoat.app
+            echo "::notice title=ats::アプリの設定に、自分のMacの中だけ暗号なしの通信を許す行を、ここで足した（仮）"
+          fi
           app="${PWD}/build/app/darwin-arm64/Onecoat.app"
           ditto -c -k --keepParent "${app}" "${RUNNER_TEMP}/Onecoat.zip"
           echo "::notice title=size::アプリ $(du -sh "${app}" | cut -f1) / zip $(du -sh "${RUNNER_TEMP}/Onecoat.zip" | cut -f1) / 本体 $(du -sh "${app}/Contents/Resources/core" | cut -f1) / 部品 $(du -sh "${app}/Contents/Resources/node_modules" | cut -f1)"
@@ -113,6 +193,11 @@ jobs:
           sleep 40
           shot plain
           windows windows-plain
+          # 見本アプリを起こす役（node）が動いて、待っているか。秘密の名前を知らないので、答えは 403 になるのが正しい
+          echo "::notice title=mirror::起こす役: $(pgrep -fl 'mirror/host.mjs' | cut -c1-160 | tr '\n' ' ')"
+          port="$(lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | awk '$1=="node"{print $9}' | sed 's/.*://' | sort -u | head -1)"
+          echo "::notice title=mirror::待っている番号: ${port:-なし} / 取りに行った答え: $(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:${port:-1}/" || true)"
+          echo "::notice title=mirror::写しの中: $(ls "${HOME}/Library/Application Support/Onecoat/sample/tournament" | tr '\n' ' ') / 命令: $(ls "${HOME}/Library/Application Support/Onecoat/sample/tournament/node_modules/.bin/" | tr '\n' ' ') / 控え: $(ls "${HOME}/Library/Caches/Onecoat/mirror/"*/ 2>/dev/null | tr '\n' ' ')"
           # 見本アプリが映るまでに時間がかかることがある。もう少し待って、もう1枚撮る
           sleep 30
           shot plain-later
@@ -120,6 +205,14 @@ jobs:
           if pgrep -x Onecoat >/dev/null; then echo "::notice title=open-plain::印の無いアプリは開いた（40秒後も動いている）"; else echo "::error title=open-plain::印の無いアプリが開かない、または落ちた"; fi
           grep -E '^(道具|サイト分離|見本アプリ|映すアプリ|画面: painter)' "${RUNNER_TEMP}/plain.txt" | sort -u | while IFS= read -r line; do echo "::notice title=open-plain::${line}"; done
           ls "${HOME}/Library/Application Support/Onecoat/sample/tournament" >/dev/null && echo "::notice title=open-plain::見本アプリの写しができた"
+          stop_app
+          # 1b. 見た目の確かめ用の窓を、手前に出さない形（ONECOAT_NO_LOOK）でも開いて、絵を比べる。
+          # 確かめ用の窓がかぶさると、キャンバスが描かれなくなるかを見分けるため（2026-12-28）
+          open -n --env PATH=/usr/bin:/bin:/usr/sbin:/sbin --env ONECOAT_NO_LOOK=1 --stdout "${RUNNER_TEMP}/nolook.txt" --stderr "${RUNNER_TEMP}/nolook.txt" "${app}" &
+          sleep 50
+          shot no-look
+          windows windows-no-look
+          echo "::notice title=open-no-look::「画面: painter」の回数: 手前に出す形 $(grep -c '^画面: painter' "${RUNNER_TEMP}/plain.txt")、出さない形 $(grep -c '^画面: painter' "${RUNNER_TEMP}/nolook.txt")"
           stop_app
           # 2. 「ネットから取った物」の印を付けて開く（ブラウザで取ったzipを開いたときと同じ扱いになる）。
           # Macが確かめの窓を出すと open は終わらないので、後ろで動かして、絵を撮ってから止める
