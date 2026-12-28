@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { around, aroundText, NOTHING, usersOf } from "./around";
+import { around, aroundText, NOTHING, usersOf, wantable } from "./around";
 const codes = new Map([
   ["src/ui/parts/Card.tsx", "export function Card() { return <div /> }"],
   ["src/ui/screens/Home/Home.tsx", 'import { Card } from "../../parts/Card";\nexport default () => <Card />;'],
@@ -38,4 +38,9 @@ test("AIに見せる文には、使われている数、画面のコード、仕
   expect(text).toContain("- 角は丸い");
   expect(text).toContain("- 角を丸く (undone)");
   expect(aroundText(NOTHING)).toBe("");
+});
+test("名指しできるのは、リポジトリの中の、コードや文のファイルだけ。3つまで", () => {
+  expect(
+    wantable(["src/a.tsx", " src/a.tsx ", "/etc/passwd", "../x.ts", ".env", "src/.secret/a.ts", "node_modules/x/index.js", "a.png", "b.css", "c.md", "d.json"]),
+  ).toEqual(["src/a.tsx", "b.css", "c.md"]);
 });

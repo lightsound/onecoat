@@ -1,7 +1,7 @@
 // 指した部品のまわり（19番）を、相手のリポジトリから読む。読むだけで、何も書かない。
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { around, NOTHING, type Around, type Recent } from "../rules/around";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { join, sep } from "node:path";
+import { around, NOTHING, wantable, type Around, type Recent, type Wanted } from "../rules/around";
 /** 読むファイルの数と、1つの大きさの上限。大きなリポジトリで、頼むたびに待たせないため */
 const MOST = 3000;
 const BIG = 200_000;
@@ -30,4 +30,20 @@ export function readAround(root: string, file: string, recent: readonly Recent[]
     console.error("指した部品のまわりを読めない（見せずに頼む）:", String(why));
     return { ...NOTHING, recent };
   }
+}
+/** 1つ読む。リポジトリの外を指す近道（リンク）や、大きすぎる物は読まない */
+function readOne(root: string, file: string): string | null {
+  try {
+    const real = realpathSync(join(root, file));
+    const inside = real.startsWith(realpathSync(root) + sep);
+    return inside && statSync(real).size <= BIG ? readFileSync(real, "utf8") : null;
+  } catch (why) {
+    console.error("AIが名指ししたファイルを読めない（見せずに進む）:", file, String(why));
+    return null;
+  }
+}
+/** AIが名指ししたファイルを読む（19番の「足りないとき」）。見せてよい種類だけ。見せない物は、道だけを code: null で返す */
+export function readWanted(root: string, paths: readonly string[]): Wanted[] {
+  const ok = new Set(wantable(paths));
+  return [...new Set(paths)].slice(0, 6).map((file) => ({ file, code: ok.has(file.trim()) ? readOne(root, file.trim()) : null }));
 }
