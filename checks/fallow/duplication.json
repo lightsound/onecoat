@@ -33,13 +33,6 @@
         ]
       }
     },
-    "normalized_clone_fingerprints": [
-      "dup:1c7b5781d7c1c2ce:2",
-      "dup:202956a8c7e48980:2",
-      "dup:57e05f07ecde1806:4",
-      "dup:683f8f6a666151d3:2",
-      "dup:a96f0236dafc9ab4:2",
-      "dup:e6bf64752cd937a9:2"
-    ]
+    "normalized_clone_fingerprints": []
   }
 }

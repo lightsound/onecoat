@@ -5,10 +5,9 @@ import { tmpdir } from "node:os";
 import { Schema } from "effect";
 import * as fc from "fast-check";
 import { Down, type Up } from "../../contract/page";
-import { ToShell } from "../../contract/shell";
+import { heard } from "../../checks/core-kit";
 import { Copy } from "./copy";
 const root = Bun.fileURLToPath(new URL("../..", import.meta.url));
-const read = Schema.decodeUnknownSync(Schema.fromJsonString(ToShell));
 const readPage = Schema.decodeUnknownSync(Schema.fromJsonString(Down));
 const dir = mkdtempSync(tmpdir() + "/world");
 const built = Bun.spawnSync(["bun", "build", "core/main.ts", "--target=bun", `--outfile=${dir}/core.js`], { cwd: root });
@@ -29,17 +28,9 @@ async function world(steps: readonly Step[]) {
   function boot() {
     const p = Bun.spawn(["bun", `${dir}/core.js`, db], { stdin: "pipe", stdout: "pipe", stderr: "ignore" });
     void (async () => {
-      let rest = "";
-      const text = new TextDecoder();
-      for await (const c of p.stdout) {
-        rest += text.decode(c, { stream: true });
-        const lines = rest.split("\n");
-        rest = lines.pop() ?? "";
-        for (const l of lines) {
-          const m = read(l);
-          if (m.t === "ready") for (const c of pages.values()) c.join();
-          if (m.t === "page" && !(lose > 0 && lose--)) pages.get(m.page)?.hear(readPage(m.body));
-        }
+      for await (const m of heard(p.stdout)) {
+        if (m.t === "ready") for (const c of pages.values()) c.join();
+        if (m.t === "page" && !(lose > 0 && lose--)) pages.get(m.page)?.hear(readPage(m.body));
       }
     })();
     return p;
