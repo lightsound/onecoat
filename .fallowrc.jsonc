@@ -30,6 +30,7 @@
     "checks/parts.ts",
     "checks/specs.ts",
     "checks/whole.ts",
+    "checks/pack.ts", // アプリに包む道具。人やGitHubのMacが、命令で起こす
     "checks/sample-rules.ts",
     "checks/fallow-baseline.ts", // 古い借りの控えを作り直す。手で動かす
     "checks/class-rules.mjs", // checks/lint.ts が文字の名前で読む検査

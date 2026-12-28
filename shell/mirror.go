@@ -57,11 +57,11 @@ func hostScript() (string, error) {
 	if h := os.Getenv("MIRROR_HOST"); h != "" {
 		return h, nil
 	}
-	exe, err := os.Executable()
+	res, err := resourcesDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(filepath.Dir(exe), "..", "Resources", "mirror", "host.mjs"), nil
+	return filepath.Join(res, "mirror", "host.mjs"), nil
 }
 
 // mirrorCache は、Vite+の控えの場所。相手のリポジトリの外に、相手ごとに分けて置く。
