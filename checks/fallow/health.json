@@ -136,14 +136,6 @@
           "count": 1
         }
       },
-      "core/main.test.ts\u0000test(\"止めると、動いている仕事が止まり、戻したことになる（遅れて「直しました」にならな...\")": {
-        "complexity_moderate": {
-          "count": 1
-        },
-        "crap_moderate": {
-          "count": 1
-        }
-      },
       "core/main.test.ts\u0000withMirror": {
         "crap_moderate": {
           "count": 1
@@ -275,11 +267,6 @@
         "cyclomatic": 11,
         "cognitive": 14,
         "lines": 28
-      },
-      "core/main.test.ts\u0000test(\"止めると、動いている仕事が止まり、戻したことになる（遅れて「直しました」にならな...\")": {
-        "cyclomatic": 10,
-        "cognitive": 16,
-        "lines": 32
       },
       "core/main.test.ts\u0000withMirror": {
         "cyclomatic": 10,
