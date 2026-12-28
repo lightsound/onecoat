@@ -38,14 +38,26 @@ function memory(first: string | null) {
   };
   return { files, now: () => file, tmp: (t: string) => tmps.get(t) ?? null, saveAt: (at: number, text: string) => saves.set(at, text), humanSaved };
 }
+/** 直し（new）を表に入れ替えた所で落ちた形。元の中身は一時ファイルに押し出されている */
+function pushedOut(start: string) {
+  const m = memory(start);
+  m.files.putTmp("t", "new");
+  m.files.exchange("a.tsx", "t");
+  return m;
+}
 test("中身が読んだ時のままなら、入れ替える。元の中身は一時ファイルに残る", () => {
   const m = memory("old");
   expect(swap(m.files, "a.tsx", "old", "new", "t")).toBe("ok");
   expect(m.now()).toBe("new");
   expect(m.tmp("t")).toBe("old");
 });
-test("読んだ時と違っていたら、触らない", () => {
-  const m = memory("human");
+test.each([
+  { name: "読んだ時と違っていたら、触らない", start: "human", saves: [] },
+  // 0 = 最初の確かめ、1 = 入れ替えの直前
+  { name: "確かめてから入れ替えるまでの間に人が保存したら、人の物を表に戻す", start: "old", saves: [1] },
+])("$name", ({ start, saves }) => {
+  const m = memory(start);
+  for (const at of saves) m.saveAt(at, "human");
   expect(swap(m.files, "a.tsx", "old", "new", "t")).toBe("no");
   expect(m.now()).toBe("human");
 });
@@ -56,13 +68,6 @@ test("新しいファイルを作る、ファイルを消す", () => {
   const gone = memory("old");
   expect(swap(gone.files, "a.tsx", "old", null, "t")).toBe("ok");
   expect(gone.now()).toBeNull();
-});
-test("確かめてから入れ替えるまでの間に人が保存したら、人の物を表に戻す", () => {
-  const m = memory("old");
-  // 0 = 最初の確かめ、1 = 入れ替えの直前
-  m.saveAt(1, "human");
-  expect(swap(m.files, "a.tsx", "old", "new", "t")).toBe("no");
-  expect(m.now()).toBe("human");
 });
 test("いつ、何回、人が保存しても、人の一番新しい保存は消えない。okと言ったときだけ、直しが入っている", () => {
   fc.assert(
@@ -84,9 +89,7 @@ test("落ちたあと: 入れ替える前なら「入っていない」、入れ
   expect(afterCrash(before.files, "a.tsx", "old", "new", "t")).toEqual({ is: "not" });
   const none = memory("old");
   expect(afterCrash(none.files, "a.tsx", "old", "new", "t")).toEqual({ is: "not" });
-  const after = memory("old");
-  after.files.putTmp("t", "new");
-  after.files.exchange("a.tsx", "t");
+  const after = pushedOut("old");
   expect(afterCrash(after.files, "a.tsx", "old", "new", "t")).toEqual({ is: "entered" });
   expect(after.now()).toBe("new");
 });
@@ -95,9 +98,7 @@ test("落ちたあと: 新しく作ったファイルは、今あるかで決め
   expect(afterCrash(memory(null).files, "a.tsx", null, "new", "t")).toEqual({ is: "not" });
 });
 test("落ちたあと: 人の保存を押し出したまま落ちていたら、人の物を表に戻す", () => {
-  const m = memory("human");
-  m.files.putTmp("t", "new");
-  m.files.exchange("a.tsx", "t");
+  const m = pushedOut("human");
   // 表は直し（new）、一時ファイルには人の保存（human）。読んだ時の中身は old
   expect(afterCrash(m.files, "a.tsx", "old", "new", "t")).toEqual({ is: "not" });
   expect(m.now()).toBe("human");

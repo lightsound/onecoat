@@ -160,22 +160,6 @@
           "count": 1
         }
       },
-      "core/io/edits.ts\u0000apply": {
-        "complexity_moderate": {
-          "count": 1
-        },
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "core/io/edits.ts\u0000revert": {
-        "complexity_high": {
-          "count": 1
-        },
-        "crap_high": {
-          "count": 1
-        }
-      },
       "core/io/fix.ts\u0000attempt": {
         "crap_moderate": {
           "count": 1
@@ -205,46 +189,9 @@
           "count": 1
         }
       },
-      "core/rules/commands.ts\u0000applyToFile": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "core/rules/commands.ts\u0000parseAll": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
-      "core/rules/runs.ts\u0000step": {
-        "complexity_critical": {
-          "count": 1
-        },
-        "crap_critical": {
-          "count": 1
-        }
-      },
       "core/rules/tags.ts\u0000<arrow>": {
         "crap_moderate": {
           "count": 1
-        }
-      },
-      "mirror/evidence.mjs\u0000handler": {
-        "complexity_high": {
-          "count": 1
-        },
-        "crap_high": {
-          "count": 1
-        }
-      },
-      "mirror/read.mjs\u0000walk": {
-        "crap_moderate": {
-          "count": 2
         }
       },
       "samples/tournament/checks/rules.mjs\u0000Program:exit": {
@@ -405,16 +352,6 @@
         "cognitive": 25,
         "lines": 60
       },
-      "core/io/edits.ts\u0000apply": {
-        "cyclomatic": 13,
-        "cognitive": 23,
-        "lines": 44
-      },
-      "core/io/edits.ts\u0000revert": {
-        "cyclomatic": 13,
-        "cognitive": 31,
-        "lines": 32
-      },
       "core/io/fix.ts\u0000attempt": {
         "cyclomatic": 11,
         "cognitive": 13,
@@ -435,35 +372,10 @@
         "cognitive": 22,
         "lines": 55
       },
-      "core/rules/commands.ts\u0000applyToFile": {
-        "cyclomatic": 43,
-        "cognitive": 79,
-        "lines": 110
-      },
-      "core/rules/commands.ts\u0000parseAll": {
-        "cyclomatic": 28,
-        "cognitive": 41,
-        "lines": 60
-      },
-      "core/rules/runs.ts\u0000step": {
-        "cyclomatic": 23,
-        "cognitive": 24,
-        "lines": 16
-      },
       "core/rules/tags.ts\u0000<arrow>": {
         "cyclomatic": 12,
         "cognitive": 7,
         "lines": 17
-      },
-      "mirror/evidence.mjs\u0000handler": {
-        "cyclomatic": 19,
-        "cognitive": 22,
-        "lines": 30
-      },
-      "mirror/read.mjs\u0000walk": {
-        "cyclomatic": 13,
-        "cognitive": 14,
-        "lines": 14
       },
       "samples/tournament/checks/rules.mjs\u0000Program:exit": {
         "cyclomatic": 15,
