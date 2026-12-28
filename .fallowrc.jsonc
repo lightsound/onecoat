@@ -292,8 +292,8 @@
       "rules": { "test-only-export": "off" },
     },
     {
-      // 画面のテストが使う命令（映すアプリを起こす、直す）と小道具。テストの設定（vitest.config.ts）とテストだけが読むのが正しい
-      "files": ["checks/mirror-commands.ts", "checks/browser-kit.ts"],
+      // テストが使う命令（映すアプリを起こす、直す）と小道具（画面のテスト用、本体を起こすテスト用）。テストの設定（vitest.config.ts）とテストだけが読むのが正しい
+      "files": ["checks/mirror-commands.ts", "checks/browser-kit.ts", "checks/core-kit.ts"],
       "rules": { "test-only-export": "off", "test-only-file": "off" },
     },
     {
