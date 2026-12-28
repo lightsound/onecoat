@@ -49,14 +49,9 @@ jobs:
           out="${RUNNER_TEMP}/selftest.txt"
           # open は、Finderのダブルクリックと同じ道でアプリを起こす。ただし open は自分のPATHを渡すので、Finderが渡すのと同じ短いPATHを名指しする
           code=0
-          open -W -n --env PATH=/usr/bin:/bin:/usr/sbin:/sbin --env SELFTEST=1 --env "SHOT=${RUNNER_TEMP}/inside.png" --env "STORE=${RUNNER_TEMP}/selftest.db" --stdout "${out}" --stderr "${out}" "${app}" || code=$?
+          open -W -n --env PATH=/usr/bin:/bin:/usr/sbin:/sbin --env SELFTEST=1 --env "STORE=${RUNNER_TEMP}/selftest.db" --stdout "${out}" --stderr "${out}" "${app}" || code=$?
           grep -E '^(道具|サイト分離|通し|見本アプリ|映すアプリ|アプリの中|置き場|画面: painter)' "${out}" | sort -u | while IFS= read -r line; do echo "::notice title=finder::${line}"; done
           cat "${out}" >> "${GITHUB_STEP_SUMMARY}"
-          # 窓の中の絵（アプリが自分で撮った物。Macでは、映した枠の中は写らない。M-8）
-          if [ -f "${RUNNER_TEMP}/inside.png" ]; then
-            sips -Z 1100 -s format jpeg -s formatOptions 45 "${RUNNER_TEMP}/inside.png" --out "${RUNNER_TEMP}/inside.jpg" >/dev/null
-            echo "=== shot inside ==="; base64 -b 76 -i "${RUNNER_TEMP}/inside.jpg"; echo "=== end inside ==="
-          fi
           if ! grep -q '^通しOK' "${out}"; then
             echo "::error title=finder::Finderと同じ開き方で、通しの確かめが通らない（終わりの番号 ${code}）"
             tail -40 "${out}"
@@ -118,11 +113,8 @@ jobs:
           sleep 20
           shot quarantined
           windows windows-quarantined
-          if pgrep -x Onecoat >/dev/null; then
-            echo "::notice title=open-quarantined::印の付いたアプリも開いた"
-          else
-            echo "::notice title=open-quarantined::印の付いたアプリは開かなかった。Macが止めた（$(tr '\n' ' ' < "${RUNNER_TEMP}/quarantined.txt")）"
-          fi
+          # 止められたかどうかは、絵（=== shot quarantined ===）と窓の一覧で見る。Macが止めたときは、Onecoatの窓が1つも無い
+          echo "::notice title=open-quarantined::open の言ったこと: $(tr '\n' ' ' < "${RUNNER_TEMP}/quarantined.txt")"
           echo "::notice title=gatekeeper-quarantined::$(spctl --assess --type execute -vv "${app}" 2>&1 | tr '\n' ' ')"
           stop_app
           pkill -x CoreServicesUIAgent || true
