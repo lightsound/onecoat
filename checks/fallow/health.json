@@ -441,9 +441,9 @@
         "lines": 55
       },
       "core/main.ts\u0000onPage": {
-        "cyclomatic": 13,
-        "cognitive": 15,
-        "lines": 36
+        "cyclomatic": 11,
+        "cognitive": 8,
+        "lines": 21
       },
       "core/rules/commands.ts\u0000applyToFile": {
         "cyclomatic": 43,
