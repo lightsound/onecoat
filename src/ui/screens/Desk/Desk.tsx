@@ -12,6 +12,7 @@ export default function Desk(props: { lang: "ja" | "en"; canvasName: string; cel
         failed={text[props.lang].cannotDraw}
         onReady={props.onReady}
         fresh={props.fresh}
+        onFresh={props.onFresh}
         onPoint={props.onPoint}
       />
       <Panel>{props.side}</Panel>
