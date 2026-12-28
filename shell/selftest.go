@@ -81,6 +81,16 @@ func selftest(w *mygo.Window, loaded <-chan struct{}, stop, check *mygo.Window) 
 		fmt.Println("通しでだめ:", why)
 		os.Exit(1)
 	}
+	// どのアプリを映していても使える見方（SELFTEST_FRAMES=any）: 枠が置かれ、その中でアプリが動いているか。見本アプリを包んだ形で見るのに使う
+	if os.Getenv("SELFTEST_FRAMES") == "any" {
+		n, answered := anyFrames(w)
+		fmt.Println("枠:", n, "枚（中のアプリが動いて、コードの指紋を名乗ったのは", answered, "枚）")
+		if n == 0 || answered < n {
+			fmt.Println("通しでだめ: 枠が無いか、中のアプリが動いていない枠がある")
+			fmt.Println(frameClues(w))
+			os.Exit(1)
+		}
+	}
 	// 確かめ用アプリ（mirror/fixture）を映しているときは、枠が並び、その中でアプリが動き、相手の画面（緑）が出ているかも見る
 	if os.Getenv("SELFTEST_FRAMES") == "fixture" {
 		n, err := mygo.EvalAs[float64](w.Page(), "return document.querySelectorAll('iframe').length")
@@ -210,6 +220,26 @@ func canvasShows(shot []byte, wide float64) string {
 func isGreen(img image.Image, x, y float64) bool {
 	r, g, b, _ := img.At(img.Bounds().Min.X+int(x), img.Bounds().Min.Y+int(y)).RGBA()
 	return g>>8 > 150 && r>>8 < 90 && b>>8 < 120
+}
+
+// anyFrames は、どのアプリを映していても使える見方。枠の数と、そのうち、中のアプリが動いて、コードの指紋を1つでも名乗った枠の数を返す。
+// 指紋は、起こす役がどのアプリにも差す物（mirror/evidence.mjs）なので、確かめ用アプリでなくても答える。
+// 相手のVite+は、最初の1回だけ部品をまとめ直すので、全部の枠が答えるまで、聞き直しながら30秒まで待つ。
+func anyFrames(w *mygo.Window) (n, answered float64) {
+	for start := time.Now(); time.Since(start) < 30*time.Second; {
+		got, err := mygo.EvalAs[[]float64](w.Page(), `
+const from=new Set();const on=(e)=>{if(e.data&&e.data.t==="ev"&&e.data.ev&&Object.keys(e.data.ev).length>0)from.add(e.source)};addEventListener("message",on);
+const frames=document.querySelectorAll("iframe");for(const f of frames)f.contentWindow?.postMessage("ask","*");
+await new Promise(r=>setTimeout(r,1000));removeEventListener("message",on);return [frames.length,from.size]`)
+		if err != nil || len(got) != 2 {
+			fmt.Println("枠に聞けない:", err)
+			continue
+		}
+		if n, answered = got[0], got[1]; n > 0 && answered >= n {
+			break
+		}
+	}
+	return n, answered
 }
 
 // frameClues は、枠が出ないときの手がかり（1枚目の住所と、そこへ外枠から取りに行った結果）。

@@ -116,6 +116,19 @@ const GLOBALS = new Set([
 // document は、この3つだけ使える
 const DOCUMENT_OK = ["addEventListener", "removeEventListener", "activeElement"];
 
+/** document.addEventListener のように、document の使ってよい3つのどれかか */
+function documentOk(id) {
+  const parent = id.parent;
+  return id.name === "document" && parent?.type === "MemberExpression" && DOCUMENT_OK.includes(parent.property.name);
+}
+/** その名前の使い方は、UIでしてよいか */
+function globalOk(r) {
+  // 型としてだけ使うのはよい
+  if (r.isTypeReference && !r.isValueReference) return true;
+  if (documentOk(r.identifier) || GLOBALS.has(r.identifier.name)) return true;
+  return Boolean(r.resolved?.defs?.length);
+}
+
 const globals = {
   create(c) {
     return {
@@ -127,15 +140,10 @@ const globals = {
           if (!v.defs.length) for (const r of v.references) refs.add(r);
         }
         for (const r of refs) {
-          const name = r.identifier.name;
-          // 型としてだけ使うのはよい
-          if (r.isTypeReference && !r.isValueReference) continue;
-          const parent = r.identifier.parent;
-          if (name === "document" && parent?.type === "MemberExpression" && DOCUMENT_OK.includes(parent.property.name)) continue;
-          if (GLOBALS.has(name) || r.resolved?.defs?.length) continue;
+          if (globalOk(r)) continue;
           c.report({
             node: r.identifier,
-            message: `UIでは ${name} を使わない。通信、保存、URL、時計は app/ に置き、結果だけを props で受け取る。`,
+            message: `UIでは ${r.identifier.name} を使わない。通信、保存、URL、時計は app/ に置き、結果だけを props で受け取る。`,
           });
         }
       },
