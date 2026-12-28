@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { Schema } from "effect";
 import { Down } from "../contract/page";
 import { ToShell } from "../contract/shell";
+import { readNotes } from "./io/store";
 const read = Schema.decodeUnknownSync(Schema.fromJsonString(ToShell));
 const readPage = Schema.decodeUnknownSync(Schema.fromJsonString(Down));
 test("頼む → 直した → 戻す が、1バイトずつ届いても通る", async () => {
@@ -148,7 +149,7 @@ async function withMirror(
     if (end) await p.stdin.end();
   }
   expect(await p.exited).toBe(0);
-  const result = { code: readFileSync(file, "utf8"), states, said, kept, left: readdirSync(join(dir, "tmp")) };
+  const result = { code: readFileSync(file, "utf8"), states, said, kept, left: readdirSync(join(dir, "tmp")), notes: readNotes(join(dir, "store.db")) };
   rmSync(dir, { recursive: true, force: true });
   return result;
 }
@@ -184,6 +185,13 @@ test("指した所を頼むと、コードのその所だけが変わり、戻�
   expect(seen[0]).toBe(CARD.replace("rounded-sm", "rounded-lg"));
   expect(r.code).toBe(CARD.replace("部屋", "部屋の名前"));
   expect(r.left).toEqual([]);
+  // 何を、どのAIで直し、どう終わったかが、記録に残る（19番）
+  expect(r.notes.map((n) => [n.id, n.note.is, "result" in n.note ? n.note.result : n.note.ai])).toEqual([
+    ["a", "ai", "stand-in"],
+    ["a", "end", "done"],
+    ["a", "undo", "undone"],
+  ]);
+  expect(r.notes[0]?.note).toMatchObject({ attempt: 1, kind: "fix", shown: ["src/Card.tsx"], usage: null });
 }, 10_000);
 /** 作業机のふりをして、指した所を直してもらう。書かれたら、「of 枚のうち ok 枚に映った」と答える。返すのは、最後の返事の文 */
 async function askAsDesk(of: number, ok: number) {

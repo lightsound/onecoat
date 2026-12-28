@@ -32,3 +32,16 @@ test("ほかの所が記録をつかんでいて書けないとき、理由を�
   other.close();
   expect(why).toContain("locked");
 });
+test("直しの記録は、足した順に残り、次に開いても読める", async () => {
+  const file = `${mkdtempSync(`${tmpdir()}/store`)}/a.db`;
+  await use(file, (s) => {
+    s.note("a", "2026-12-28T01:00:00Z", { is: "end", result: "done", seconds: 1.5 });
+    s.note("a", "2026-12-28T01:00:03Z", { is: "undo", result: "undone" });
+  });
+  await use(file, (s) => s.note("b", "2026-12-28T01:01:00Z", { is: "end", result: "failed", seconds: 0.2, why: "当てられない" }));
+  expect(Store.readNotes(file)).toEqual([
+    { at: "2026-12-28T01:00:00Z", id: "a", note: { is: "end", result: "done", seconds: 1.5 } },
+    { at: "2026-12-28T01:00:03Z", id: "a", note: { is: "undo", result: "undone" } },
+    { at: "2026-12-28T01:01:00Z", id: "b", note: { is: "end", result: "failed", seconds: 0.2, why: "当てられない" } },
+  ]);
+});

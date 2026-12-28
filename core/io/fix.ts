@@ -3,6 +3,7 @@ import { Effect } from "effect";
 import { createHash } from "node:crypto";
 import { elements } from "../../mirror/read.mjs";
 import { apply, parse } from "../rules/commands";
+import type { Meta } from "../rules/notes";
 import { label } from "../rules/tags";
 import type { Edits } from "./edits";
 import type { Files } from "./gate";
@@ -37,8 +38,8 @@ function write(edits: Edits, id: string, shown: Shown, answer: string): string |
 }
 /** 確かめで見つかった問題。revert なら、戻してAIに直させる物（壊れる、型が合わない、決まり破り）。そうでなければ、戻さずに見せる物（崩れなど）。Q17の答え */
 export type Problem = { revert: boolean; why: string };
-/** stop があれば、直さずに終わる理由（AIからの質問など。直させ直しはしない） */
-export type Answer = { said: string; screens: readonly string[]; commands: string; stop?: string };
+/** stop があれば、直さずに終わる理由（AIからの質問など。直させ直しはしない）。meta は、記録に残す事（どのAIに、どの設定で、何秒） */
+export type Answer = { said: string; screens: readonly string[]; commands: string; stop?: string; meta?: Meta };
 export type Outcome = { is: "done"; said: string; screens: readonly string[]; noticed: string | null } | { is: "failed"; why: string };
 /** 直しの番号。1回目は頼みの番号そのまま。直させた2回目は、別の番号にする（同じ番号の直しは、1回しか始められないため） */
 export const editIds = (id: string): readonly [string, string] => [id, `${id}#2`];

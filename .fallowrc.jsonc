@@ -24,6 +24,7 @@
   // 開発用の入口（配るアプリには入らない）。全部の確かめ（checks/tasks.ts）や設定から、命令や文字の名前で呼ばれる
   "supportEntry": [
     "checks/bindings.ts",
+    "checks/notes.ts", // 直しの記録（19番）を表にして出す道具。人やAIが手で動かす
     "checks/gen-go.ts",
     "checks/guard.ts", // bunfig.toml が呼ぶ番人
     "checks/parts-check.ts",
