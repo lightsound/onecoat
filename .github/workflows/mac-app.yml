@@ -52,8 +52,8 @@ jobs:
           # この道で起こしたアプリには、画面全体を撮る許可が無い。通しの確かめの「隠れ」は飛ばし（SELFTEST_NO_SCREEN）、下の段で外から撮って見る
           # open は、Finderのダブルクリックと同じ道でアプリを起こす。ただし open は自分のPATHを渡すので、Finderが渡すのと同じ短いPATHを名指しする
           code=0
-          open -W -n --env PATH=/usr/bin:/bin:/usr/sbin:/sbin --env SELFTEST=1 --env SELFTEST_FRAMES=any --env SELFTEST_NO_SCREEN=1 --env "STORE=${RUNNER_TEMP}/selftest.db" --stdout "${out}" --stderr "${out}" "${app}" || code=$?
-          grep -E '^(道具|サイト分離|通し|枠|手がかり|隠れ|見本アプリ|映すアプリ|アプリの中|置き場|画面: painter)' "${out}" | sort -u | while IFS= read -r line; do echo "::notice title=finder::${line}"; done
+          open -W -n --env PATH=/usr/bin:/bin:/usr/sbin:/sbin --env SELFTEST=1 --env SELFTEST_FRAMES=any --env SELFTEST_NO_SCREEN=1 --env MIRROR_TALK=1 --env "STORE=${RUNNER_TEMP}/selftest.db" --stdout "${out}" --stderr "${out}" "${app}" || code=$?
+          grep -E '^(\[mirror\]|道具|サイト分離|通し|枠|手がかり|隠れ|見本アプリ|映すアプリ|アプリの中|置き場|画面: painter)' "${out}" | sort -u | while IFS= read -r line; do echo "::notice title=finder::${line}"; done
           cat "${out}" >> "${GITHUB_STEP_SUMMARY}"
           if ! grep -q '^通しOK' "${out}"; then
             echo "::error title=finder::Finderと同じ開き方で、通しの確かめが通らない（終わりの番号 ${code}）"
@@ -68,6 +68,70 @@ jobs:
             echo "::error title=finder::見本アプリを映せない"
             exit 1
           fi
+      - name: 枠が読むファイルを、順に取ってみる（調べるときの手がかり）
+        if: ${{ !cancelled() }}
+        run: |
+          cat > "${RUNNER_TEMP}/crawl.mjs" <<'CRAWL'
+          // 映す道具を手で起こし、枠が読むはずのファイルを順に取って、断られた物を出す（調べるときだけ）
+          import { spawn } from "node:child_process";
+          import http from "node:http";
+          const [host, root, cache, first] = process.argv.slice(2);
+          const child = spawn(process.execPath, [host, root, cache], { stdio: ["pipe", "pipe", "inherit"] });
+          const up = await new Promise((ok, no) => {
+            let buf = "";
+            child.stdout.on("data", (d) => {
+              buf += d;
+              for (const line of buf.split("\n")) if (line.includes('"up"')) ok(JSON.parse(line));
+            });
+            child.on("exit", (c) => no(new Error("映す道具が終わった " + c)));
+            setTimeout(() => no(new Error("映す道具が60秒起きない")), 60000);
+          });
+          const name = `f0-${up.secret}.localhost:${up.port}`;
+          const get = (p) =>
+            new Promise((ok) => {
+              const q = http.get({ host: "127.0.0.1", port: up.port, path: p, headers: { host: name, accept: "*/*" } }, (r) => {
+                let body = "";
+                r.on("data", (d) => (body += d));
+                r.on("end", () => ok({ status: r.statusCode, type: r.headers["content-type"], body }));
+              });
+              q.on("error", (e) => ok({ status: 0, body: String(e) }));
+              q.setTimeout(60000, () => q.destroy(new Error("60秒待っても返らない")));
+            });
+          const seen = new Set();
+          const todo = [first];
+          const count = {};
+          let bad = 0;
+          while (todo.length > 0 && seen.size < 400) {
+            const p = todo.shift();
+            if (seen.has(p)) continue;
+            seen.add(p);
+            const r = await get(p);
+            count[r.status] = (count[r.status] ?? 0) + 1;
+            const hide = (s) => s.replaceAll(up.secret, "秘密");
+            if (r.status !== 200) {
+              bad++;
+              console.log(`だめ ${r.status} ${hide(p).slice(0, 200)} :: ${hide(r.body).slice(0, 300).replaceAll("\n", " ")}`);
+              continue;
+            }
+            const found = [
+              ...r.body.matchAll(/(?:from|import)\s*\(?\s*["'](\/[^"']+)["']/g),
+              ...r.body.matchAll(/<script[^>]+src=["'](\/[^"']+)["']/g),
+            ].map((m) => m[1]);
+            for (const f of found) if (!seen.has(f)) todo.push(f);
+          }
+          const kinds = { fs: 0, deps: 0, src: 0, other: 0 };
+          for (const p of seen) kinds[p.startsWith("/@fs/") ? "fs" : p.includes("/deps/") ? "deps" : p.startsWith("/src/") ? "src" : "other"]++;
+          console.log(`取ったファイル ${seen.size} / 返事 ${JSON.stringify(count)} / 種類 ${JSON.stringify(kinds)} / だめ ${bad}`);
+          console.log("例: " + [...seen].filter((p) => p.startsWith("/@fs/") || p.includes("/deps/")).slice(0, 4).map((p) => p.slice(0, 140)).join(" | "));
+          child.stdin.end();
+          setTimeout(() => process.exit(0), 2000);
+          CRAWL
+          app="build/app/darwin-arm64/Onecoat.app"
+          copy="${HOME}/Library/Application Support/Onecoat/sample/tournament"
+          for first in /s/winter /s/broken; do
+            PATH=/opt/homebrew/bin:/usr/bin:/bin node "${RUNNER_TEMP}/crawl.mjs" "${app}/Contents/Resources/mirror/host.mjs" "${copy}" "${RUNNER_TEMP}/crawl-cache" "${first}" 2>&1 | grep -E '^(だめ|取ったファイル|例:|Error|.*起き)' | cut -c1-900 | while IFS= read -r line; do echo "::notice title=crawl ${first}::${line}"; done || true
+          done
+
       - name: 人に渡す形で包み、大きさと署名を見る
         run: |
           export PATH="${PWD}/node_modules/.bin:${PATH}"
