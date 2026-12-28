@@ -1,0 +1,115 @@
+# GitHubが貸してくれるMacで、ダブルクリックで開ける形（Onecoat.app）を組み立て、Finderと同じ開き方（open）で開いて確かめる。
+# 見ること（docs/unverified.md の P-1、M-3）: 包んだ本体が起きるか、Finderから開いても道具（node、git など）が見つかるか、
+# 見本アプリが映って「頼む、戻す」が通るか、署名なしの物を「ネットから取った物」としてMacがどう扱うか。
+# 結果は、この実行の「notice」に1行ずつ出る。窓の絵は、小さくして記録の中に文字で出す（=== shot 名前 === の間）。
+# 借り物のMacなので、持ち主のMacと同じとは限らない。よその部品（actions/…）は使わない。鍵も使わない。何も公開しない。
+name: mac-app
+on:
+  pull_request:
+    paths: ["checks/pack*.ts", "shell/packed*.go", "shell/main.go", "mygo.config.ts", ".github/workflows/mac-app.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-app-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: コードを取る
+        run: |
+          git init -q .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git fetch -q --depth 1 origin "+refs/heads/main:refs/remotes/origin/main"
+          git fetch -q --depth 1 origin "${GITHUB_REF}"
+          git checkout -q FETCH_HEAD
+      - name: Goを見つける
+        run: |
+          if ! command -v go >/dev/null; then
+            root="$(env | grep -E '^GOROOT_[0-9_]+_(ARM64|X64)=' | sort -t_ -k2,2n -k3,3n | tail -1 | cut -d= -f2-)"
+            if [ -z "${root}" ]; then
+              arch="$(uname -m | sed 's/x86_64/amd64/')"
+              curl -fsSL "https://go.dev/dl/go1.27.5.darwin-${arch}.tar.gz" | tar -xz -C "${RUNNER_TEMP}"
+              root="${RUNNER_TEMP}/go"
+            fi
+            echo "${root}/bin" >> "${GITHUB_PATH}"
+          fi
+      - name: 道具を入れる（docs/versions.md の版）
+        run: |
+          echo "::notice title=mac::$(sw_vers -productVersion) $(uname -m) node $(node --version) $(go version)"
+          npm install --global --silent bun@1.5.0
+          bun install --frozen-lockfile
+      - name: 確かめ用のコード入りで包み、Finderと同じ開き方で通す
+        run: |
+          export PATH="${PWD}/node_modules/.bin:${PATH}"
+          bun run checks/pack.ts --selftest
+          app="${PWD}/build/app/darwin-arm64/Onecoat.app"
+          out="${RUNNER_TEMP}/selftest.txt"
+          # open は、Finderのダブルクリックと同じ道でアプリを起こす。ターミナルのPATHは渡らない
+          code=0
+          open -W -n --env SELFTEST=1 --env "STORE=${RUNNER_TEMP}/selftest.db" --stdout "${out}" --stderr "${out}" "${app}" || code=$?
+          grep -E '^(道具|サイト分離|通し|見本アプリ|映すアプリ|アプリの中|置き場|画面: painter)' "${out}" | sort -u | while IFS= read -r line; do echo "::notice title=finder::${line}"; done
+          cat "${out}" >> "${GITHUB_STEP_SUMMARY}"
+          if ! grep -q '^通しOK' "${out}"; then
+            echo "::error title=finder::Finderと同じ開き方で、通しの確かめが通らない（終わりの番号 ${code}）"
+            tail -40 "${out}"
+            exit 1
+          fi
+          if ! grep -q '^道具: .*node=' "${out}"; then
+            echo "::error title=finder::Finderと同じ開き方で、nodeが見つからない"
+            exit 1
+          fi
+          if grep -q '^映すアプリを起こせない\|^見本アプリを用意できない' "${out}"; then
+            echo "::error title=finder::見本アプリを映せない"
+            exit 1
+          fi
+      - name: 人に渡す形で包み、大きさと署名を見る
+        run: |
+          export PATH="${PWD}/node_modules/.bin:${PATH}"
+          rm -rf "${HOME}/Library/Application Support/Onecoat"
+          bun run checks/pack.ts
+          app="${PWD}/build/app/darwin-arm64/Onecoat.app"
+          ditto -c -k --keepParent "${app}" "${RUNNER_TEMP}/Onecoat.zip"
+          echo "::notice title=size::アプリ $(du -sh "${app}" | cut -f1) / zip $(du -sh "${RUNNER_TEMP}/Onecoat.zip" | cut -f1) / 本体 $(du -sh "${app}/Contents/Resources/core" | cut -f1) / 部品 $(du -sh "${app}/Contents/Resources/node_modules" | cut -f1)"
+          echo "::notice title=sign::$(codesign -dv --verbose=2 "${app}" 2>&1 | grep -E '^(Signature|TeamIdentifier|flags|CodeDirectory)' | tr '\n' ' ')"
+          echo "::notice title=sign-verify::$(codesign --verify --deep --strict --verbose=1 "${app}" 2>&1 | tail -2 | tr '\n' ' ')"
+          echo "::notice title=gatekeeper::$(spctl --assess --type execute -vv "${app}" 2>&1 | tr '\n' ' ')"
+      - name: 人に渡す形を開いて、窓の絵を撮る
+        run: |
+          app="${PWD}/build/app/darwin-arm64/Onecoat.app"
+          shot() {
+            screencapture -x "${RUNNER_TEMP}/$1.png" || return 0
+            sips -Z 1100 -s format jpeg -s formatOptions 45 "${RUNNER_TEMP}/$1.png" --out "${RUNNER_TEMP}/$1.jpg" >/dev/null
+            echo "=== shot $1 ==="
+            base64 -b 76 -i "${RUNNER_TEMP}/$1.jpg"
+            echo "=== end $1 ==="
+          }
+          # 1. 印の無い物（命令で取った物、手元で作った物と同じ）を開く
+          open -n --stdout "${RUNNER_TEMP}/plain.txt" --stderr "${RUNNER_TEMP}/plain.txt" "${app}"
+          sleep 40
+          shot plain
+          if pgrep -x Onecoat >/dev/null; then echo "::notice title=open-plain::印の無いアプリは開いた（40秒後も動いている）"; else echo "::error title=open-plain::印の無いアプリが開かない、または落ちた"; fi
+          grep -E '^(道具|サイト分離|見本アプリ|映すアプリ|画面: painter)' "${RUNNER_TEMP}/plain.txt" | sort -u | while IFS= read -r line; do echo "::notice title=open-plain::${line}"; done
+          ls "${HOME}/Library/Application Support/Onecoat/sample/tournament" >/dev/null && echo "::notice title=open-plain::見本アプリの写しができた"
+          pkill -x Onecoat || true
+          sleep 3
+          # 2. 「ネットから取った物」の印を付けて開く（ブラウザで取ったzipを開いたときと同じ扱いになる）
+          xattr -r -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;$(uuidgen)" "${app}"
+          code=0
+          open -n "${app}" || code=$?
+          sleep 15
+          shot quarantined
+          if pgrep -x Onecoat >/dev/null; then
+            echo "::notice title=open-quarantined::印の付いたアプリも開いた（open の終わりの番号 ${code}）"
+          else
+            echo "::notice title=open-quarantined::印の付いたアプリは開かなかった（open の終わりの番号 ${code}）。Macが止めた"
+          fi
+          echo "::notice title=gatekeeper-quarantined::$(spctl --assess --type execute -vv "${app}" 2>&1 | tr '\n' ' ')"
+          pkill -x Onecoat || true
+          if ! grep -q '^道具: ' "${RUNNER_TEMP}/plain.txt"; then
+            echo "::error title=open-plain::人に渡す形が、起きたときの知らせを出していない"
+            tail -30 "${RUNNER_TEMP}/plain.txt"
+            exit 1
+          fi
