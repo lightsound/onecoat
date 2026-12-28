@@ -9,5 +9,14 @@ export default defineConfig({
   buildCommand: "bunx vp build",
   frontendDist: "dist",
   bindings: "src/data/mygo.ts",
+  // 包んだアプリは、Macの決まりで暗号なしの通信を断られる。映すアプリは自分のMacの中（x.localhost）で待つので、そこだけ通す
+  macos: {
+    infoPlist: {
+      NSAppTransportSecurity: {
+        NSAllowsLocalNetworking: true,
+        NSExceptionDomains: { localhost: { NSExceptionAllowsInsecureHTTPLoads: true, NSIncludesSubdomains: true } },
+      },
+    },
+  },
   resources: pack ? ["core", "mirror", "sample", "node_modules"].map((name) => `${pack}/${name}`) : [],
 });
