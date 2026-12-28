@@ -530,9 +530,15 @@ for(let i=0;i<100&&heard<frames.length;i++)await new Promise(r=>setTimeout(r,50)
 // 残り方は測って出すだけで、合否にしない。落とすのは、状態を作れない、直しても枠が変わらない、のどちらか。
 func stateKept(w *mygo.Window, file string, n float64) string {
 	const made = "part:part-v1 inner:2 side:4 typed:abc open:true"
-	before, err := frameStates(w, "fixture-state-set")
-	if err != nil || before[made] < n {
-		return fmt.Sprint("状態: 直す前の状態を作れない ", before, err)
+	// 全部の枠が状態を作るまで、何度か言う（枠の中のアプリは、2回目からは作り直さずに、今の状態を答える）。
+	// GitHubが貸すMacで、1回だけ言う形では、8枚のうち1枚しか答えないことがあった
+	var before map[string]float64
+	var err error
+	for start := time.Now(); before[made] < n; {
+		before, err = frameStates(w, "fixture-state-set")
+		if err != nil || time.Since(start) > 30*time.Second {
+			return fmt.Sprint("状態: 直す前の状態を作れない ", before, err)
+		}
 	}
 	code, err := os.ReadFile(file)
 	if err != nil || !bytes.Contains(code, []byte("part-v1")) {
