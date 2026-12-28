@@ -79,7 +79,8 @@ func storePath() (string, error) {
 // いつも手前に置くのは、キャンバスの窓の下に隠れると、隠した窓と同じに止まるため（Q33の1の答えの「人の目に入らない形」を保つ）。
 func checkWindow() mygo.WindowOptions {
 	o := mygo.WindowOptions{Title: "Onecoat 確かめ", Width: 1200, Height: 800, UseContentSize: true, DisableClose: true}
-	if runtime.GOOS != "darwin" {
+	// ONECOAT_NO_LOOK: 調べるときに、Macでも見えない窓にする（見た目の確かめは、たぶん動かなくなる）。この窓が下のキャンバスの描画を止めていないかを、出さずに開いた絵と比べて見分けるため
+	if runtime.GOOS != "darwin" || os.Getenv("ONECOAT_NO_LOOK") != "" {
 		o.Hidden = true
 		return o
 	}
