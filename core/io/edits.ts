@@ -104,6 +104,20 @@ export class Edits {
     this.q.plan.run(current, to, id, file);
     return true;
   }
+  /** 1つのファイルを、計画した中身に入れ替える。人が先に保存していたら、最新の中身に当て直してやり直す。same は「変える所が無い」 */
+  private writeOne(id: string, file: string, edit: Edit): "ok" | "same" | "kept" | "conflict" {
+    for (let n = 0; ; n++) {
+      const w = this.row(id, file);
+      if (w.after === w.before) return "same";
+      const tmp = this.tmp(id, file, "a");
+      const swapped = swap(this.files, file, w.before, w.after, tmp);
+      if (swapped === "ok") return "ok";
+      if (swapped === "mixed") return "kept";
+      // 人が先に保存した → 最新の中身に当て直す
+      this.files.removeTmp(tmp);
+      if (n > RETRIES || !this.db.transaction(() => this.planOne(id, file, edit))()) return "conflict";
+    }
+  }
   /** AIの答えを、書く瞬間の最新の中身に当てる。考えている途中（thinking）の直しだけが当てられる */
   apply(id: string, edit: Edit): EditState | null {
     if (this.state(id) !== "thinking") return null;
@@ -120,26 +134,9 @@ export class Edits {
     const did: string[] = [];
     let goal: EditState | null = null;
     for (const file of files) {
-      for (let n = 0; ; n++) {
-        const w = this.row(id, file);
-        if (w.after === w.before) break;
-        const tmp = this.tmp(id, file, "a");
-        const swapped = swap(this.files, file, w.before, w.after, tmp);
-        if (swapped === "ok") {
-          did.push(file);
-          break;
-        }
-        if (swapped === "mixed") {
-          goal = "kept";
-          break;
-        }
-        // 人が先に保存した → 最新の中身に当て直す
-        this.files.removeTmp(tmp);
-        if (n > RETRIES || !this.db.transaction(() => this.planOne(id, file, edit))()) {
-          goal = "conflict";
-          break;
-        }
-      }
+      const wrote = this.writeOne(id, file, edit);
+      if (wrote === "ok") did.push(file);
+      else if (wrote !== "same") goal = wrote;
       if (goal) break;
     }
     if (goal) {
@@ -152,35 +149,37 @@ export class Edits {
   /** did のファイルから、この直しだけを取り除く。あとから入った変更は残す。取り除けなければ、今の中身を残して kept にする */
   private revert(id: string, goal: EditState, did: readonly string[], afterBoot: boolean) {
     let kept = goal === "kept";
-    for (const file of did) {
-      const tmp = this.tmp(id, file, "b");
-      let w = this.row(id, file);
-      if (afterBoot) this.entered(file, w.after, w.before, tmp);
-      for (let n = 0; ; n++) {
-        const current = this.files.read(file);
-        if (current === w.before) break;
-        if (current !== w.after) {
-          // あとから別の変更が入っている。自分の分だけを取り除いた中身を作る
-          const without = n > RETRIES ? undefined : this.merge(current, w.after, w.before);
-          if (without === undefined) {
-            kept = true;
-            break;
-          }
-          this.files.removeTmp(tmp);
-          this.q.plan.run(without, current, id, file);
-          w = this.row(id, file);
-          if (without === current) break;
-        }
-        const swapped = swap(this.files, file, w.after, w.before, tmp);
-        if (swapped === "ok") break;
-        if (swapped === "mixed") {
-          kept = true;
-          break;
-        }
-      }
-    }
+    for (const file of did) if (!this.unwriteOne(id, file, afterBoot)) kept = true;
     this.set(id, kept ? "kept" : goal);
     for (const file of did) this.files.removeTmp(this.tmp(id, file, "b"));
+  }
+  /** あとから別の変更が入っている中身から、自分の分だけを取り除く計画を作る。取り除けなければ false、取り除く物がもう無ければ true */
+  private withoutMine(id: string, file: string, current: string | null, w: Written, tmp: string): Written | boolean {
+    const without = this.merge(current, w.after, w.before);
+    if (without === undefined) return false;
+    if (without === current) return true;
+    this.files.removeTmp(tmp);
+    this.q.plan.run(without, current, id, file);
+    return this.row(id, file);
+  }
+  /** 取り除きを1回試す。済んだら true、取り除けなければ false、もう1回試すなら、次に使う記録 */
+  private unwriteTry(id: string, file: string, w: Written, n: number, tmp: string): Written | boolean {
+    const current = this.files.read(file);
+    if (current === w.before) return true;
+    // あとから別の変更が入っていたら、自分の分だけを取り除いた中身を作る
+    const now = current === w.after ? w : n > RETRIES ? false : this.withoutMine(id, file, current, w, tmp);
+    if (typeof now === "boolean") return now;
+    const swapped = swap(this.files, file, now.after, now.before, tmp);
+    if (swapped === "no") return now;
+    return swapped === "ok";
+  }
+  /** 1つのファイルから、この直しだけを取り除く。取り除けなければ false（今の中身を残す） */
+  private unwriteOne(id: string, file: string, afterBoot: boolean): boolean {
+    const tmp = this.tmp(id, file, "b");
+    let w: Written | boolean = this.row(id, file);
+    if (afterBoot) this.entered(file, w.after, w.before, tmp);
+    for (let n = 0; typeof w !== "boolean"; n++) w = this.unwriteTry(id, file, w, n, tmp);
+    return w;
   }
   /**
    * 「止めて」「戻す」。考えている途中なら止めるだけ（AIを止めるのは呼ぶ側）。直し終わっていたら、自分の直しだけを戻す。
