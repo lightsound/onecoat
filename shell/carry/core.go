@@ -4,11 +4,14 @@ package carry
 import (
 	"bufio"
 	json "encoding/json/v2"
+	"errors"
 	"io"
 	"log"
 	"strconv"
 	"sync"
 )
+
+var errNoCore = errors.New("本体を起こし直している")
 
 // Page は、画面1つへの送り口。
 type Page interface{ Send(line string) error }
@@ -16,22 +19,29 @@ type Page interface{ Send(line string) error }
 // Core は本体とのつなぎ。
 type Core struct {
 	write sync.Mutex // in に1行ずつ書くため。mu と同時に持たない（持つと、本体が書き終わるのを待つ間に両方が止まる）
-	in    io.Writer
-	mu    sync.Mutex // pages と next
+	in    io.Writer  // 今の本体の入り口。起こし直すと替わる（write を持って読み書きする）
+	mu    sync.Mutex // pages、next、stops、kills
 	pages map[int]*box
 	next  int
+	stops map[string]bool // 「止めて」と言って、まだ「止めた」と返っていない仕事
+	kills int
 	ready chan struct{}
 	once  sync.Once
 }
 
-// New は、本体の入り口 in と出口 out をつなぐ。
+func empty() *Core {
+	return &Core{pages: map[int]*box{}, stops: map[string]bool{}, ready: make(chan struct{})}
+}
+
+// New は、本体の入り口 in と出口 out をつなぐ。見張らない（起こし直すのは Keep）。
 func New(in io.Writer, out io.Reader) *Core {
-	c := &Core{in: in, pages: map[int]*box{}, ready: make(chan struct{})}
-	go c.listen(out)
+	c := empty()
+	c.in = in
+	go c.listen(out, c.hear)
 	return c
 }
 
-func (c *Core) listen(out io.Reader) {
+func (c *Core) listen(out io.Reader, hear func(ToShell)) {
 	lines := bufio.NewReader(out)
 	for {
 		line, err := lines.ReadBytes('\n')
@@ -43,7 +53,7 @@ func (c *Core) listen(out io.Reader) {
 			log.Print("本体の言葉が読めない: ", err)
 			continue
 		}
-		c.hear(m)
+		hear(m)
 	}
 }
 
@@ -91,7 +101,11 @@ func (c *Core) hear(m ToShell) {
 		if b := c.page(m.Page); b != nil && !b.put(m.Body) {
 			log.Printf("画面%dへの伝言がたまりすぎたので、1通捨てた", m.Page)
 		}
-	case ToShellPong, ToShellStopped, ToShellShoot:
+	case ToShellStopped:
+		c.mu.Lock()
+		delete(c.stops, m.Run)
+		c.mu.Unlock()
+	case ToShellPong, ToShellShoot:
 	}
 }
 
@@ -102,6 +116,9 @@ func (c *Core) send(m ToCore) error {
 	}
 	c.write.Lock()
 	defer c.write.Unlock()
+	if c.in == nil {
+		return errNoCore
+	}
 	_, err = c.in.Write(append(b, '\n'))
 	return err
 }
@@ -134,7 +151,13 @@ func (c *Core) Open(gone <-chan struct{}, p Page) error {
 }
 
 // Stop は、動いている仕事を1つ止めるよう本体に言う（止めるボタンの窓から。画面の言葉の道を通らない）。
-func (c *Core) Stop(run string) error { return c.send(NewToCoreStop(run)) }
+// 本体が固まっていて届かなくても、覚えておいて、起こし直した本体にもう一度言う（15番）。
+func (c *Core) Stop(run string) error {
+	c.mu.Lock()
+	c.stops[run] = true
+	c.mu.Unlock()
+	return c.send(NewToCoreStop(run))
+}
 
 // Up は画面の言葉を本体へ運ぶ。
 func (c *Core) Up(page int, body string) error { return c.send(NewToCorePage(page, body)) }

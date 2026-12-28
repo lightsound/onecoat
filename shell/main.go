@@ -7,27 +7,56 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sync"
+	"sync/atomic"
+	"syscall"
 
 	"github.com/egoist/mygo"
 	"onecoat/shell/carry"
 )
 
+// startCore は本体を起こして、見張りにつなぐ。固まった、落ちたときは、同じ命令で起こし直す（15番）。
 func startCore(name string, args ...string) (*carry.Core, error) {
+	return carry.Keep(func() (carry.Proc, error) { return spawnCore(name, args...) }, carry.Usual)
+}
+
+// spawnCore は本体を1つ起こす。本体が起こした子（確かめの命令、AI）も一緒に落とせるように、自分の組に入れる。
+func spawnCore(name string, args ...string) (carry.Proc, error) {
 	cmd := exec.Command(name, args...)
 	cmd.Stderr = os.Stderr
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	in, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, err
+		return carry.Proc{}, err
 	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, err
+		return carry.Proc{}, err
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, err
+		return carry.Proc{}, err
 	}
-	return carry.New(in, out), nil
+	pid := cmd.Process.Pid
+	corePid.Store(int64(pid))
+	var once sync.Once
+	kill := func() {
+		once.Do(func() {
+			// 組ごと落とす。止まっている（固まった）相手にも効く
+			if err := syscall.Kill(-pid, syscall.SIGKILL); err != nil {
+				log.Print("本体を落とせない: ", err)
+			}
+			_ = in.Close()
+			go func() { _ = cmd.Wait() }() // 終わった子を片づける
+		})
+	}
+	return carry.Proc{In: in, Out: out, Kill: kill}, nil
 }
+
+// corePid は、今の本体の番号（確かめが、わざと固めるのに使う）。
+var corePid atomic.Int64
+
+// coreKills は、本体を落として起こし直した回数（確かめが、勝手に落としていないかを見るのに使う）。
+var coreKills = func() int { return 0 }
 
 // storePath は記録のファイルの場所。STORE があればそれを使う（確かめは、毎回ちがう一時の場所を渡す）。
 func storePath() (string, error) {
@@ -93,6 +122,7 @@ func main() {
 			log.Fatal(err)
 		}
 		core.carry = c
+		coreKills = c.Kills
 		// 映すアプリ。今は MIRROR に場所を書く（選ぶ画面は、まだ無い）
 		core.mirror.start(os.Getenv("MIRROR"))
 		// 1枚が固まってもほかを守る仕組みを、最初の移動の前に入れる（Macだけ。この順番でだけ効く。shell/trial.go の試し）
