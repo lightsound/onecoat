@@ -359,8 +359,8 @@
         "lines": 66
       },
       "src/ui/lib/markdown.ts\u0000<arrow>": {
-        "cyclomatic": 12,
-        "cognitive": 10,
+        "cyclomatic": 13,
+        "cognitive": 11,
         "lines": 15
       }
     },
