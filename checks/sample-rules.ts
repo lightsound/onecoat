@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-export const SOURCE = path.join(root, "checks", "ui-rules.mjs");
+const SOURCE = path.join(root, "checks", "ui-rules.mjs");
 export const SAMPLE = path.join(root, "samples", "tournament", "checks", "rules.mjs");
 
 /** ツールだけに要る所。見本アプリの写しでは、右の形に替える。左の文は、元にちょうど1回だけ出てくること */

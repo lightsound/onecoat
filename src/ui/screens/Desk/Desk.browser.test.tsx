@@ -1,6 +1,7 @@
 import { render } from "@solidjs/web";
 import { expect, test, vi } from "vitest";
 import { commands } from "vitest/browser";
+import { hear, mirrorStage, three } from "../../../../checks/browser-kit";
 import { text } from "./Desk.text";
 import "../../design/theme.css";
 import { writePoint, type Pointed } from "../../../data/point";
@@ -41,35 +42,10 @@ test("キャンバスを描けないとき、描けないと文を出す", async
 });
 
 // ---- ここから下は、映すアプリを本当に起こして見る（確かめ用アプリ mirror/fixture の写し。checks/mirror-commands.ts） ----
-declare module "vitest/browser" {
-  interface BrowserCommands {
-    mirrorUp: () => Promise<{ port: number; secret: string }>;
-    mirrorEdit: () => Promise<boolean>;
-  }
-}
-/** 縦に3枚。どれも窓に入る */
-const three = [0, 1, 2].map((i) => ({ id: `s${i}`, x: 0, y: i * 1000 }));
-/** 枠の中のアプリから届く知らせを聞き、合う知らせを送ってきた枠を数える */
-const hear = (want: (said: string) => boolean) => {
-  const from = new Set<MessageEventSource>();
-  const on = (e: MessageEvent<unknown>) => {
-    if (typeof e.data === "string" && want(e.data) && e.source) from.add(e.source);
-  };
-  addEventListener("message", on);
-  return { count: () => from.size, stop: () => removeEventListener("message", on) };
-};
 /** 映すアプリを起こし、作業机に3枚並べ、3枚とも動き出すまで待つ */
 const mirrored = async () => {
-  const up = await commands.mirrorUp();
-  const el = document.createElement("div");
-  document.body.replaceChildren(el);
-  const alive = hear((said) => said === "fixture-alive");
-  const stop = render(
-    () => (
-      <Desk lang="ja" canvasName="c" cells={three} side={null} frameOf={(slot) => `http://f${slot}-${up.secret}.localhost:${up.port}/`} onReady={() => {}} />
-    ),
-    el,
-  );
+  const { el, alive, frameOf } = await mirrorStage();
+  const stop = render(() => <Desk lang="ja" canvasName="c" cells={three} side={null} frameOf={frameOf} onReady={() => {}} />, el);
   await expect.poll(() => alive.count(), { timeout: 30_000 }).toBe(3);
   alive.stop();
   return { stop, frames: () => [...document.querySelectorAll("iframe")] };
@@ -129,10 +105,7 @@ test("映した画面の中のリンクで、キャンバスは別のページ�
   desk.stop();
 }, 60_000);
 test("映した画面の1か所を押すと、そこに印が付き、次の頼みはその所への頼みになる", async () => {
-  const up = await commands.mirrorUp();
-  const el = document.createElement("div");
-  document.body.replaceChildren(el);
-  const alive = hear((said) => said === "fixture-alive");
+  const { el, alive, frameOf } = await mirrorStage();
   const asked: { text: string; at: Pointed | null }[] = [];
   // 作業机のページ（src/app/pages/Desk.tsx）と同じつなぎ方
   const [pointed, setPointed] = createSignal<Pointed | null>(null);
@@ -142,7 +115,7 @@ test("映した画面の1か所を押すと、そこに印が付き、次の頼�
         lang="ja"
         canvasName="c"
         cells={three}
-        frameOf={(slot) => `http://f${slot}-${up.secret}.localhost:${up.port}/`}
+        frameOf={frameOf}
         onPoint={(hit) => void writePoint(hit).then(setPointed)}
         side={
           <Side

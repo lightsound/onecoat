@@ -1,6 +1,6 @@
 import type { Match, Player, Standing, Tournament } from "./types";
 const names = ["ミナト", "Rosa", "カイ", "ひより", "Theo", "そら", "Noor", "蓮"];
-export const players: Player[] = names.map((name, i) => ({ id: `p${i + 1}`, name }));
+const players: Player[] = names.map((name, i) => ({ id: `p${i + 1}`, name }));
 const p = (n: number) => players[n - 1] ?? null;
 const m = (id: string, side: Match["side"], round: number, order: number, nextId: string | null, a = 0, b = 0, rest: Partial<Match> = {}): Match =>
   ({ id, side, round, order, nextId, state: "waiting", players: [p(a), p(b)], scores: null, winnerId: null, ...rest });

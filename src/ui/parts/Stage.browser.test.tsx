@@ -1,26 +1,12 @@
 import { render } from "@solidjs/web";
 import { createSignal } from "solid-js";
 import { expect, test } from "vitest";
-import { commands } from "vitest/browser";
+import { mirrorStage, three } from "../../../checks/browser-kit";
 import "../design/theme.css";
 import { Stage } from "./Stage";
-/** 縦に3枚。どれも窓に入る */
-const three = [0, 1, 2].map((i) => ({ id: `s${i}`, x: 0, y: i * 1000 }));
-/** 枠の中のアプリから届く知らせを聞き、合う知らせを送ってきた枠を数える */
-const hear = (want: (said: string) => boolean) => {
-  const from = new Set<MessageEventSource>();
-  const on = (e: MessageEvent<unknown>) => {
-    if (typeof e.data === "string" && want(e.data) && e.source) from.add(e.source);
-  };
-  addEventListener("message", on);
-  return { count: () => from.size, stop: () => removeEventListener("message", on) };
-};
 // 15番の「疑わしいときは、枠を開き直す」。映すアプリを本当に起こして見る（checks/mirror-commands.ts）
 test("枠が古いコードのままなら、今の指紋を伝えると、その枠は自分で開き直す。合っていれば、何もしない", async () => {
-  const up = await commands.mirrorUp();
-  const el = document.createElement("div");
-  document.body.replaceChildren(el);
-  const alive = hear((said) => said === "fixture-alive");
+  const { el, alive, frameOf } = await mirrorStage();
   // 枠が名乗る指紋を聞く
   const prints = new Set<string>();
   const on = (e: MessageEvent<{ t?: string; ev?: Record<string, string> } | null>) => {
@@ -32,7 +18,7 @@ test("枠が古いコードのままなら、今の指紋を伝えると、そ�
   const stop = render(
     () => (
       <div style={{ height: "600px" }}>
-        <Stage label="c" cells={three} failed="" fresh={fresh()} frameOf={(slot) => `http://f${slot}-${up.secret}.localhost:${up.port}/`} />
+        <Stage label="c" cells={three} failed="" fresh={fresh()} frameOf={frameOf} />
       </div>
     ),
     el,

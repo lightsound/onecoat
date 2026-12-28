@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 /** 中身の指紋（短くした sha1）。窓の側も同じ作り方で比べる */
-export const print = (code) => createHash("sha1").update(code).digest("hex").slice(0, 16);
+const print = (code) => createHash("sha1").update(code).digest("hex").slice(0, 16);
 
 const printOfFile = (file) => {
   if (!fs.existsSync(file)) return "";

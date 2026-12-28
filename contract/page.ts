@@ -1,7 +1,7 @@
 // 画面と本体が話す言葉。正本はここだけ。画面は型だけを読む（import type）
 import { Schema as S } from "effect";
-export const RunState = S.Literals(["thinking", "checking", "done", "undone", "failed"]);
-export const Run = S.Struct({
+const RunState = S.Literals(["thinking", "checking", "done", "undone", "failed"]);
+const Run = S.Struct({
   id: S.String,
   asked: S.String,
   state: RunState,
@@ -31,6 +31,5 @@ export const Down = S.Union([
   S.Struct({ t: S.Literal("look"), n: S.Int, path: S.String, want: S.optional(S.Struct({ file: S.String, print: S.String })) }),
 ]);
 export type Run = typeof Run.Type;
-export type RunState = typeof RunState.Type;
 export type Up = typeof Up.Type;
 export type Down = typeof Down.Type;
