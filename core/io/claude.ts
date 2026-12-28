@@ -4,7 +4,7 @@ import { Effect } from "effect";
 import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
-export type Usage = { readonly input: number; readonly cacheWrite: number; readonly cacheRead: number; readonly output: number };
+import type { Usage } from "../rules/notes";
 /** seconds は全部の時間、first は最初の文字が出るまでの時間（出なければ null） */
 export type Reply = { readonly text: string; readonly usage: Usage; readonly seconds: number; readonly first: number | null };
 export type Asked = { readonly system: string; readonly prompt: string; readonly model: string; readonly effort: string };
