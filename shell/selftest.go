@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -40,7 +41,7 @@ return "開き直すと消える "+document.body.innerText;`
 
 // selftest は、本物の窓で頼み、返事、「戻す」、開き直しを1回通す。だめなら終了コード1。
 // 読み込みの途中で画面に聞くと、Macでは「答える前にページが移った」で落ちる。読み込みが終わるのを待ってから聞く。
-func selftest(w *mygo.Window, loaded <-chan struct{}, stop *mygo.Window) {
+func selftest(w *mygo.Window, loaded <-chan struct{}, stop, check *mygo.Window) {
 	for _, js := range []string{ask, again} {
 		if !waitLoaded(w, loaded) {
 			fmt.Println("通しでだめ: 画面の読み込みが終わらない")
@@ -161,6 +162,10 @@ func selftest(w *mygo.Window, loaded <-chan struct{}, stop *mygo.Window) {
 		os.Exit(1)
 	}
 	if why := coreComesBack(w, stop); why != "" {
+		fmt.Println("通しでだめ:", why)
+		os.Exit(1)
+	}
+	if why := checkUnseen(check); why != "" {
 		fmt.Println("通しでだめ:", why)
 		os.Exit(1)
 	}
@@ -508,6 +513,69 @@ func coreComesBack(w, stop *mygo.Window) string {
 		return fmt.Sprint("起こし直す: 落とすのは1回のはずが、", n-before, "回")
 	}
 	fmt.Println("起こし直す: 本体が固まっている間に止めるを押すと、", took.Round(10*time.Millisecond), "で止まり、途中の頼みは「戻しました」になり、次の頼みも受け取った（それまでに落とした回数", before, "）")
+	return ""
+}
+
+// screenShot は、画面全体の絵を撮る（Macの screencapture。人の目に見えている物）。
+func screenShot() (image.Image, error) {
+	file := filepath.Join(os.TempDir(), fmt.Sprintf("onecoat-screen-%d.png", os.Getpid()))
+	if out, err := exec.Command("screencapture", "-x", file).CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("%w: %s", err, out)
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		_ = f.Close()
+		_ = os.Remove(file)
+	}()
+	return png.Decode(f)
+}
+
+// differ は、2枚の絵で、色がはっきり違う点の割合（0から1。8点おきに見る）。大きさが違えば1。
+func differ(a, b image.Image) float64 {
+	if a.Bounds() != b.Bounds() {
+		return 1
+	}
+	far := func(p, q uint32) bool { return max(p, q)-min(p, q) > 0x1000 }
+	seen, off := 0, 0
+	for y := a.Bounds().Min.Y; y < a.Bounds().Max.Y; y += 8 {
+		for x := a.Bounds().Min.X; x < a.Bounds().Max.X; x += 8 {
+			r1, g1, b1, _ := a.At(x, y).RGBA()
+			r2, g2, b2, _ := b.At(x, y).RGBA()
+			seen++
+			if far(r1, r2) || far(g1, g2) || far(b1, b2) {
+				off++
+			}
+		}
+	}
+	return float64(off) / float64(max(seen, 1))
+}
+
+// checkUnseen は、確かめ用の窓が、人の目に入っていないかを見る（Macだけ。ほかでは、見えない窓なので見ない）。
+// 画面全体の絵を、窓を出したままと、隠したあとの2回撮る。確かめ用の窓が見えていれば、2枚は大きく違う
+// （2026-12-28: 画面の外に置いたつもりの窓が、白い窓としてキャンバスにかぶさっていた。窓の中の絵では分からなかった）。
+func checkUnseen(check *mygo.Window) string {
+	if runtime.GOOS != "darwin" {
+		return ""
+	}
+	with, err := screenShot()
+	if err != nil {
+		return fmt.Sprint("隠れ: 画面全体の絵を撮れない ", err)
+	}
+	check.Hide()
+	time.Sleep(time.Second)
+	without, err := screenShot()
+	check.ShowInactive()
+	if err != nil {
+		return fmt.Sprint("隠れ: 画面全体の絵を撮れない ", err)
+	}
+	off := differ(with, without)
+	if off > 0.02 {
+		return fmt.Sprintf("隠れ: 確かめ用の窓が、画面に見えている（隠すと、画面の%.1f%%が変わった）", off*100)
+	}
+	fmt.Printf("隠れ: 確かめ用の窓は、画面に見えていない（隠しても、変わったのは画面の%.2f%%）\n", off*100)
 	return ""
 }
 
