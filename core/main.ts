@@ -14,6 +14,7 @@ import { Edits } from "./io/edits";
 import * as Fix from "./io/fix";
 import { mergeLines } from "./io/merge";
 import * as Store from "./io/store";
+import type { Note } from "./rules/notes";
 import { apply, since, type Event, type Runs } from "./rules/runs";
 const fromShell = Schema.decodeUnknownSync(Schema.fromJsonString(Shell.ToCore));
 const toShell = Schema.encodeSync(Schema.fromJsonString(Shell.ToShell));
@@ -117,7 +118,9 @@ const main = Effect.gen(function* () {
   const takeOut = (id: string) => {
     // 直させた2回目の直しがあれば、そちらも見る（どちらか片方だけが、コードに入っている）
     const states = Fix.editIds(id).map((e) => fix?.edits.cancel(e) ?? null);
-    happen({ is: states.includes("kept") ? "kept" : "undone", id });
+    const result = states.includes("kept") ? "kept" : "undone";
+    happen({ is: result, id });
+    store.note(id, new Date().toISOString(), { is: "undo", result });
     tellCode(id);
   };
   // 前に落ちたときの途中の仕事は、戻したことにする。コードに入っていた直しも取り除く（「直した」と言う前だったので）
@@ -126,14 +129,32 @@ const main = Effect.gen(function* () {
       for (const e of Fix.editIds(run.id)) fix?.edits.cancel(e);
       happen({ is: "undone", id: run.id });
     }
+  /** 1件の頼みの記録係（19番）。AIに頼むたび、終わったときに、記録に1行ずつ足す */
+  const recorder = (id: string) => {
+    const began = performance.now();
+    let attempt = 0;
+    const add = (note: Note) => store.note(id, new Date().toISOString(), note);
+    return {
+      /** AIの答えを記録して、そのまま返す。shown は、見せたファイル */
+      ai: (a: Fix.Answer, shown: readonly string[]): Fix.Answer => {
+        attempt++;
+        if (a.meta) add({ is: "ai", attempt, kind: "fix", shown, ...a.meta, ...(a.stop === undefined ? {} : { stop: a.stop }) });
+        return a;
+      },
+      end: (result: "done" | "failed", more: { why?: string; noticed?: string; unlooked?: boolean } = {}) =>
+        add({ is: "end", result, seconds: (performance.now() - began) / 1000, ...more }),
+    };
+  };
   type At = { readonly file: string; readonly line: number; readonly path?: string | undefined; readonly others?: readonly string[] | undefined };
   const work = (id: string, text: string, at: At | undefined) =>
     Effect.gen(function* () {
+      const rec = recorder(id);
       if (!fix || !at) {
         // どこも指していない頼みは、まだコードを変えない（にせのAIの返事だけ）
-        const a = yield* answer(text);
+        const a = rec.ai(yield* answer(text), []);
         happen({ is: "answered", id, said: a.said, screens: a.screens });
         happen({ is: "checked", id, ok: true });
+        rec.end("done");
         return;
       }
       // 見た目の確かめができなかったら true（画面に、そのことを出す）
@@ -155,7 +176,7 @@ const main = Effect.gen(function* () {
                 problem === null ? Effect.void : Effect.sleep("300 millis"),
               ],
               { concurrency: 4 },
-            ).pipe(Effect.map(([a]) => a)),
+            ).pipe(Effect.map(([a]) => rec.ai(a, [shown.file]))),
           // 書いたあと、相手のアプリ自身の確かめ（型と書き方の決まり）を動かす。通れば、直した画面を確かめ用の窓で開いて、見た目を調べる
           check: () =>
             Effect.gen(function* () {
@@ -184,11 +205,13 @@ const main = Effect.gen(function* () {
         const say = notes.filter((n) => n !== null);
         if (say.length > 0) happen({ is: "answered", id, said: [out.said, ...say].join("\n\n"), screens: out.screens });
         happen({ is: "checked", id, ok: true, unlooked });
+        rec.end("done", { ...(out.noticed === null ? {} : { noticed: out.noticed }), ...(unlooked ? { unlooked } : {}) });
         return;
       }
       // 直せなかった。コードは変わっていない
       happen({ is: "answered", id, said: `直していません。${out.why}`, screens: [] });
       happen({ is: "checked", id, ok: false });
+      rec.end("failed", { why: out.why });
     });
   // 画面からの言葉ごとの受け方（言葉が増えたら、ここに足さないと型の検査で落ちる）
   const onUp: { readonly [K in Page.Up["t"]]: (page: number, m: Extract<Page.Up, { t: K }>) => void } = {

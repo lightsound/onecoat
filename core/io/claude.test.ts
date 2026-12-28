@@ -70,8 +70,11 @@ test("にせのClaude Codeを動かして、返事、時間、使った量を受
 });
 test("Claude Codeが失敗で終わったら、理由の文で失敗する", async () => {
   const dir = mkdtempSync(join(tmpdir(), "onecoat-claude-"));
-  const bin = fake(dir, `console.error("Invalid API key · Please run /login"); process.exit(1);`);
-  const r = await Effect.runPromise(Effect.result(askClaude(asked, { bin, cwd: join(dir, "cwd") })));
+  // にせのClaude Code。頼みを読まずに、すぐ失敗で終わる
+  const bin = join(dir, "claude");
+  writeFileSync(bin, `#!/usr/bin/env bun\nconsole.error("Invalid API key · Please run /login"); process.exit(1);\n`, { mode: 0o755 });
+  // 頼みを読まずに終わる相手に、長い頼みを渡す（書き込みが途中で切れても、相手の言った理由を返す。GitHubのMacで、ここが「EPIPE」になった）
+  const r = await Effect.runPromise(Effect.result(askClaude({ ...asked, prompt: "あ".repeat(2_000_000) }, { bin, cwd: join(dir, "cwd") })));
   rmSync(dir, { recursive: true, force: true });
   expect(r._tag).toBe("Failure");
   expect(JSON.stringify(r)).toContain("ログイン");
