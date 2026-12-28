@@ -15,9 +15,9 @@ export function readBad(bad: unknown): Bad[] {
 /**
  * 開いたばかりの枠に、見た目を調べてもらう。枠の中のアプリが動き出す（指紋を名乗る）のを待ち、少し置いてから聞く。
  * want は、直したあとに調べるとき。枠が新しいコードの指紋を名乗るまでは聞かない。
- * 15秒たっても動き出さない、答えないときは、調べられなかった理由の文を返す。
+ * 15秒たっても動き出さない、答えないときは、調べられなかった理由の文を返す。答えには、その画面が使っているファイルの名前も添える。
  */
-export function writeLook(find: () => Frame | null, n: number, want?: { file: string; print: string }): Promise<Bad[] | string> {
+export function writeLook(find: () => Frame | null, n: number, want?: { file: string; print: string }): Promise<{ bad: Bad[]; files: string[] } | string> {
   return new Promise((done) => {
     // 枠の中の窓は、枠が画面に置かれてからでないと取れないので、使うたびに取り直す
     const post = (message: unknown) => find()?.postMessage(message, "*");
@@ -25,28 +25,34 @@ export function writeLook(find: () => Frame | null, n: number, want?: { file: st
     // 調べられなかったときに、どこで止まったかを言うための数
     let named = 0;
     let other = 0;
-    const end = (found: Bad[] | string) => {
+    // 枠が名乗ったファイルの名前（この画面が使っているファイル）
+    let files: string[] = [];
+    const end = (found: { bad: Bad[]; files: string[] } | string) => {
       removeEventListener("message", on);
       clearTimeout(late);
       clearInterval(again);
       done(found);
     };
+    /** 枠が名乗った（動き出した）。描き終わるのを少し待ってから聞く */
+    const alive = (ev: Record<string, unknown> | null | undefined) => {
+      named++;
+      if (ev) files = Object.keys(ev).slice(0, 2000);
+      // want があるときは、そのファイルがその指紋で動いていると名乗るまで待つ
+      if (want && ev?.[want.file] !== want.print) {
+        other++;
+        return;
+      }
+      if (asked) return;
+      asked = true;
+      setTimeout(() => post({ t: "look", n }), 300);
+    };
     const on = (e: MessageEvent<unknown>) => {
       if (e.source === null || (e.source as unknown) !== find()) return;
       const m = e.data as { t?: unknown; n?: unknown; bad?: unknown; err?: unknown; ev?: Record<string, unknown> | null } | null;
       if (!m || typeof m !== "object") return;
-      // 動き出した。描き終わるのを少し待ってから聞く
-      if (m.t === "ev") {
-        named++;
-        if (want && m.ev?.[want.file] !== want.print) other++;
-      }
-      // want があるときは、そのファイルがその指紋で動いていると名乗るまで待つ
-      if (m.t === "ev" && !asked && (!want || m.ev?.[want.file] === want.print)) {
-        asked = true;
-        setTimeout(() => post({ t: "look", n }), 300);
-      }
+      if (m.t === "ev") alive(m.ev);
       // 枠の中で調べるコードが転んだら、その言葉を理由として返す
-      if (m.t === "looked" && m.n === n) end(typeof m.err === "string" ? `threw-${m.err}` : readBad(m.bad));
+      if (m.t === "looked" && m.n === n) end(typeof m.err === "string" ? `threw-${m.err}` : { bad: readBad(m.bad), files });
     };
     const late = setTimeout(
       () =>

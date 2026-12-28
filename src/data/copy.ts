@@ -46,7 +46,7 @@ export class Copy {
     this.post(m);
   }
   /** at は、指している所。あれば、その所への頼みになる */
-  ask(text: string, at?: { file: string; line: number; path?: string }) {
+  ask(text: string, at?: { file: string; line: number; path?: string; others?: readonly string[] }) {
     const id = crypto.randomUUID();
     this.want(`ask ${id}`, at ? { t: "ask", id, text, at } : { t: "ask", id, text });
     return id;

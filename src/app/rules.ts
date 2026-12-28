@@ -29,3 +29,6 @@ export const toAsk = (r: Run): Ask => {
   made.set(r, ask);
   return ask;
 };
+/** 指した画面のほかに並んでいる画面の道（同じ道は1つに。多くても8つ）。同じ部品を使う画面の見た目も確かめるために、本体へ渡す */
+export const otherPaths = (cells: readonly { path: string }[], here: string): string[] =>
+  [...new Set(cells.map((c) => c.path))].filter((p) => p !== here).slice(0, 8);
