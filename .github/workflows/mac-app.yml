@@ -49,9 +49,10 @@ jobs:
           bun run checks/pack.ts --selftest
           app="${PWD}/build/app/darwin-arm64/Onecoat.app"
           out="${RUNNER_TEMP}/selftest.txt"
+          # この道で起こしたアプリには、画面全体を撮る許可が無い。通しの確かめの「隠れ」は飛ばし（SELFTEST_NO_SCREEN）、下の段で外から撮って見る
           # open は、Finderのダブルクリックと同じ道でアプリを起こす。ただし open は自分のPATHを渡すので、Finderが渡すのと同じ短いPATHを名指しする
           code=0
-          open -W -n --env PATH=/usr/bin:/bin:/usr/sbin:/sbin --env SELFTEST=1 --env "STORE=${RUNNER_TEMP}/selftest.db" --stdout "${out}" --stderr "${out}" "${app}" || code=$?
+          open -W -n --env PATH=/usr/bin:/bin:/usr/sbin:/sbin --env SELFTEST=1 --env SELFTEST_NO_SCREEN=1 --env "STORE=${RUNNER_TEMP}/selftest.db" --stdout "${out}" --stderr "${out}" "${app}" || code=$?
           grep -E '^(道具|サイト分離|通し|見本アプリ|映すアプリ|アプリの中|置き場|画面: painter)' "${out}" | sort -u | while IFS= read -r line; do echo "::notice title=finder::${line}"; done
           cat "${out}" >> "${GITHUB_STEP_SUMMARY}"
           if ! grep -q '^通しOK' "${out}"; then
