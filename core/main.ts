@@ -7,6 +7,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { answer } from "./io/ai";
+import { readAround } from "./io/around";
 import { targetCheck } from "./io/check";
 import { screenLook, type Looked } from "./io/look";
 import { diskFiles, tmpPlace } from "./io/disk";
@@ -14,6 +15,7 @@ import { Edits } from "./io/edits";
 import * as Fix from "./io/fix";
 import { mergeLines } from "./io/merge";
 import * as Store from "./io/store";
+import { NOTHING, type Around } from "./rules/around";
 import type { Note } from "./rules/notes";
 import { apply, since, type Event, type Runs } from "./rules/runs";
 const fromShell = Schema.decodeUnknownSync(Schema.fromJsonString(Shell.ToCore));
@@ -145,6 +147,25 @@ const main = Effect.gen(function* () {
         add({ is: "end", result, seconds: (performance.now() - began) / 1000, ...more }),
     };
   };
+  /** その場所（ファイル）への、前の頼み。古い順に3件まで。今の頼み（id）は入れない */
+  const recentAt = (id: string, file: string) =>
+    store
+      .askedAt(file, 4)
+      .filter((other) => other !== id)
+      .slice(0, 3)
+      .toReversed()
+      .flatMap((other) => {
+        const run = runs.get(other)?.run;
+        return run ? [{ asked: run.asked, result: run.state }] : [];
+      });
+  /** 指した部品のまわり（19番）を集める係。本物のAIに頼むときに1回だけ読む。files は、そのとき見せたファイル（記録に残す） */
+  const nearOf = (id: string, file: string) => {
+    const got: { near: Around | null } = { near: null };
+    return {
+      read: () => (got.near ??= mirror ? readAround(mirror, file, recentAt(id, file)) : NOTHING),
+      files: () => [got.near?.screen?.file, got.near?.spec?.file].flatMap((f) => (f === undefined ? [] : [f])),
+    };
+  };
   type At = { readonly file: string; readonly line: number; readonly path?: string | undefined; readonly others?: readonly string[] | undefined };
   const work = (id: string, text: string, at: At | undefined) =>
     Effect.gen(function* () {
@@ -157,6 +178,7 @@ const main = Effect.gen(function* () {
         rec.end("done");
         return;
       }
+      const near = nearOf(id, at.file);
       // 見た目の確かめができなかったら true（画面に、そのことを出す）
       let unlooked = false;
       // 書いたコードが枠に映るのを待つ約束（書くたびに、新しいコードの分に替える）
@@ -169,14 +191,14 @@ const main = Effect.gen(function* () {
           ai: (asked, shown, problem) =>
             Effect.all(
               [
-                answer(asked, shown, problem, fix.aiDir),
+                answer(asked, shown, problem, fix.aiDir, near.read),
                 problem === null ? fix.check.before : Effect.void,
                 problem === null && at.path ? look.before(at.path, at.others) : Effect.void,
                 // 直させるときは、戻してから書き直すまでに少し間を空ける。同じファイルを続けて2回変えると、相手のViteの見張りが2回目を見落とし、古い画面を配り続ける（2026-12-27、Linuxで見た）
                 problem === null ? Effect.void : Effect.sleep("300 millis"),
               ],
               { concurrency: 4 },
-            ).pipe(Effect.map(([a]) => rec.ai(a, [shown.file]))),
+            ).pipe(Effect.map(([a]) => rec.ai(a, [shown.file, ...near.files()]))),
           // 書いたあと、相手のアプリ自身の確かめ（型と書き方の決まり）を動かす。通れば、直した画面を確かめ用の窓で開いて、見た目を調べる
           check: () =>
             Effect.gen(function* () {
