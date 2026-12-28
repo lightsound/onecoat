@@ -33,21 +33,24 @@ export function writeLook(find: () => Frame | null, n: number, want?: { file: st
       clearInterval(again);
       done(found);
     };
+    /** 枠が名乗った（動き出した）。描き終わるのを少し待ってから聞く */
+    const alive = (ev: Record<string, unknown> | null | undefined) => {
+      named++;
+      if (ev) files = Object.keys(ev).slice(0, 2000);
+      // want があるときは、そのファイルがその指紋で動いていると名乗るまで待つ
+      if (want && ev?.[want.file] !== want.print) {
+        other++;
+        return;
+      }
+      if (asked) return;
+      asked = true;
+      setTimeout(() => post({ t: "look", n }), 300);
+    };
     const on = (e: MessageEvent<unknown>) => {
       if (e.source === null || (e.source as unknown) !== find()) return;
       const m = e.data as { t?: unknown; n?: unknown; bad?: unknown; err?: unknown; ev?: Record<string, unknown> | null } | null;
       if (!m || typeof m !== "object") return;
-      // 動き出した。描き終わるのを少し待ってから聞く
-      if (m.t === "ev") {
-        named++;
-        if (m.ev) files = Object.keys(m.ev).slice(0, 2000);
-        if (want && m.ev?.[want.file] !== want.print) other++;
-      }
-      // want があるときは、そのファイルがその指紋で動いていると名乗るまで待つ
-      if (m.t === "ev" && !asked && (!want || m.ev?.[want.file] === want.print)) {
-        asked = true;
-        setTimeout(() => post({ t: "look", n }), 300);
-      }
+      if (m.t === "ev") alive(m.ev);
       // 枠の中で調べるコードが転んだら、その言葉を理由として返す
       if (m.t === "looked" && m.n === n) end(typeof m.err === "string" ? `threw-${m.err}` : { bad: readBad(m.bad), files });
     };

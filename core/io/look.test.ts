@@ -28,6 +28,8 @@ const screens = (all: Record<string, { files: readonly string[]; answers: readon
   return { look, asked };
 };
 const want = { file: "src/A.tsx", print: "p" };
+/** 直すファイルを使っている画面。answers は、順に返す答え */
+const using = (answers: readonly (readonly Bad[] | null)[]) => ({ files: [want.file], answers });
 const wide: Bad = { revert: false, why: "横にはみ出している" };
 const dead: Bad = { revert: true, why: "押せない: button「入る」" };
 test("元からある問題は言わない。増えた問題だけを言う", async () => {
@@ -52,7 +54,7 @@ test("調べられなかったとき、直す前を覚えていない画面で�
 });
 test("直したファイルを使っているほかの画面も調べ、どの画面かを添えて言う。使っていない画面は聞かない", async () => {
   const { look, asked } = screens({
-    "/a": { files: ["src/A.tsx"], answers: [[], []] },
+    "/a": using([[], []]),
     "/b": { files: ["src/A.tsx", "src/B.tsx"], answers: [[], [dead]] },
     "/c": { files: ["src/C.tsx"], answers: [[]] },
   });
@@ -62,8 +64,8 @@ test("直したファイルを使っているほかの画面も調べ、どの�
 });
 test("指した画面で戻すべき問題が出たら、ほかの画面は聞かない", async () => {
   const { look, asked } = screens({
-    "/a": { files: ["src/A.tsx"], answers: [[], [dead]] },
-    "/b": { files: ["src/A.tsx"], answers: [[], [dead]] },
+    "/a": using([[], [dead]]),
+    "/b": using([[], [dead]]),
   });
   await run(look.before("/a", ["/b"]));
   expect(await run(look.after("/a", want, ["/b"]))).toEqual({ revert: true, why: dead.why });
@@ -71,21 +73,21 @@ test("指した画面で戻すべき問題が出たら、ほかの画面は聞�
 });
 test("ほかの画面を調べられなくても、指した画面の結果で進める。ほかの画面に元からある問題は言わない", async () => {
   const { look } = screens({
-    "/a": { files: ["src/A.tsx"], answers: [[], [wide]] },
-    "/b": { files: ["src/A.tsx"], answers: [[], null] },
-    "/c": { files: ["src/A.tsx"], answers: [[dead], [dead]] },
+    "/a": using([[], [wide]]),
+    "/b": using([[], null]),
+    "/c": using([[dead], [dead]]),
   });
   await run(look.before("/a", ["/b", "/c"]));
   expect(await run(look.after("/a", want, ["/b", "/c"]))).toEqual({ revert: false, why: wide.why });
 });
 test("指した画面の直す前を調べられなかったら、調べられなかったと言い、ほかの画面も聞かない", async () => {
-  const { look, asked } = screens({ "/a": { files: [], answers: [null] }, "/b": { files: ["src/A.tsx"], answers: [[], [dead]] } });
+  const { look, asked } = screens({ "/a": { files: [], answers: [null] }, "/b": using([[], [dead]]) });
   await run(look.before("/a", ["/b"]));
   expect(await run(look.after("/a", want, ["/b"]))).toBe("cannot");
   expect(asked).toEqual(["/a", "/b"]);
 });
 test("ほかの画面は、並びの先頭から3枚まで調べる", async () => {
-  const one = { files: ["src/A.tsx"], answers: [[], []] };
+  const one = using([[], []]);
   const { look, asked } = screens({ "/a": one, "/b": one, "/c": one, "/d": one, "/e": one });
   const others = ["/b", "/c", "/d", "/e"];
   await run(look.before("/a", others));

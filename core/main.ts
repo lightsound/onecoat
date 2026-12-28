@@ -177,22 +177,7 @@ const main = Effect.gen(function* () {
         checker = page;
         return;
       case "looked":
-        if (m.cannot !== undefined) {
-          const why: Record<string, string> = {
-            "no-frame": "枠が置かれない",
-            "not-alive": "枠の中のアプリが動き出さない",
-            "no-answer": "枠は動いているが、調べた結果を答えない",
-          };
-          console.error(
-            "見た目の確かめができない:",
-            why[m.cannot] ??
-              (m.cannot.startsWith("threw-")
-                ? `枠の中の調べるコードが転んだ: ${m.cannot.slice(6)}`
-                : m.cannot.startsWith("stale-")
-                  ? `枠が新しいコードを映さない（古いコードを名乗った回数 ${m.cannot.slice(6)}）`
-                  : m.cannot),
-          );
-        }
+        if (m.cannot !== undefined) console.error("見た目の確かめができない:", cannotWhy(m.cannot));
         waiting.get(m.n)?.(m.cannot === undefined ? { bad: m.bad, files: m.files ?? [] } : null);
         return;
       case "undo":
@@ -239,3 +224,14 @@ const main = Effect.gen(function* () {
   });
 });
 BunRuntime.runMain(main.pipe(Effect.provide(Store.layer(storeFile)), Effect.scoped));
+/** 確かめ用の窓が返した「調べられなかった理由」の名前を、記録に残す文にする */
+function cannotWhy(name: string): string {
+  const why: Record<string, string> = {
+    "no-frame": "枠が置かれない",
+    "not-alive": "枠の中のアプリが動き出さない",
+    "no-answer": "枠は動いているが、調べた結果を答えない",
+  };
+  if (name.startsWith("threw-")) return `枠の中の調べるコードが転んだ: ${name.slice(6)}`;
+  if (name.startsWith("stale-")) return `枠が新しいコードを映さない（古いコードを名乗った回数 ${name.slice(6)}）`;
+  return why[name] ?? name;
+}
