@@ -47,14 +47,6 @@ jobs:
         run: |
           export PATH="${PWD}/node_modules/.bin:${PATH}"
           bun run checks/pack.ts --selftest
-          # 仮: 包んだアプリは、Macの決まりで暗号なしの通信（自分のMacの中の x.localhost も）を断られる疑いがある。
-          # アプリの設定にその許しが無いときだけ、ここで足して署名し直す。mygo.config.ts に入れたら、この段は何もしなくなる。
-          plist="build/app/darwin-arm64/Onecoat.app/Contents/Info.plist"
-          if ! plutil -extract NSAppTransportSecurity json -o - "${plist}" >/dev/null 2>&1; then
-            plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true,"NSExceptionDomains":{"localhost":{"NSExceptionAllowsInsecureHTTPLoads":true,"NSIncludesSubdomains":true}}}' "${plist}"
-            codesign --force --deep -s - build/app/darwin-arm64/Onecoat.app
-            echo "::notice title=ats::アプリの設定に、自分のMacの中だけ暗号なしの通信を許す行を、ここで足した（仮）"
-          fi
           app="${PWD}/build/app/darwin-arm64/Onecoat.app"
           out="${RUNNER_TEMP}/selftest.txt"
           # この道で起こしたアプリには、画面全体を撮る許可が無い。通しの確かめの「隠れ」は飛ばし（SELFTEST_NO_SCREEN）、下の段で外から撮って見る
@@ -76,6 +68,25 @@ jobs:
             echo "::error title=finder::見本アプリを映せない"
             exit 1
           fi
+      - name: 本物のAIへの切り替えを、同じ形の返事をする代役で確かめる（本物のClaude Codeは動かさない）
+        run: |
+          # この借り物のMacには、Claude Codeが入っていない。よく入っている場所に、決まった質問を返すだけの代役を置く
+          mkdir -p "${HOME}/.local/bin"
+          if [ -e "${HOME}/.local/bin/claude" ]; then echo "::error::Claude Codeがもう入っている。代役を置かずに止める"; exit 1; fi
+          printf '%s\n' '#!/opt/homebrew/bin/bun' 'await Bun.stdin.text();' 'console.log(JSON.stringify({ type: "result", result: "ASK どんなふうに整えますか？", usage: { input_tokens: 1, output_tokens: 1 } }));' > "${HOME}/.local/bin/claude"
+          chmod +x "${HOME}/.local/bin/claude"
+          app="build/app/darwin-arm64/Onecoat.app"
+          out="${RUNNER_TEMP}/ai.txt"
+          code=0
+          open -W -n --env PATH=/usr/bin:/bin:/usr/sbin:/sbin --env ONECOAT_AI=claude --env "SELFTEST_AI_SAYS=AIからの質問: どんなふうに整えますか？" --env SELFTEST=1 --env SELFTEST_FRAMES=any --env SELFTEST_NO_SCREEN=1 --env "STORE=${RUNNER_TEMP}/ai.db" --stdout "${out}" --stderr "${out}" "${app}" || code=$?
+          rm -f "${HOME}/.local/bin/claude"
+          grep -E '^(道具|枠|AI|通し)' "${out}" | sort -u | while IFS= read -r line; do echo "::notice title=ai::${line}"; done
+          if ! grep -q '^AI: 指して' "${out}" || ! grep -q '^通しOK' "${out}"; then
+            echo "::error title=ai::切り替えの確かめが通らない（終わりの番号 ${code}）"
+            cat "${out}"
+            exit 1
+          fi
+
       - name: 枠が読むファイルを、順に取ってみる（調べるときの手がかり）
         if: ${{ !cancelled() }}
         run: |
@@ -145,14 +156,6 @@ jobs:
           export PATH="${PWD}/node_modules/.bin:${PATH}"
           rm -rf "${HOME}/Library/Application Support/Onecoat"
           bun run checks/pack.ts
-          # 仮: 包んだアプリは、Macの決まりで暗号なしの通信（自分のMacの中の x.localhost も）を断られる疑いがある。
-          # アプリの設定にその許しが無いときだけ、ここで足して署名し直す。mygo.config.ts に入れたら、この段は何もしなくなる。
-          plist="build/app/darwin-arm64/Onecoat.app/Contents/Info.plist"
-          if ! plutil -extract NSAppTransportSecurity json -o - "${plist}" >/dev/null 2>&1; then
-            plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true,"NSExceptionDomains":{"localhost":{"NSExceptionAllowsInsecureHTTPLoads":true,"NSIncludesSubdomains":true}}}' "${plist}"
-            codesign --force --deep -s - build/app/darwin-arm64/Onecoat.app
-            echo "::notice title=ats::アプリの設定に、自分のMacの中だけ暗号なしの通信を許す行を、ここで足した（仮）"
-          fi
           app="${PWD}/build/app/darwin-arm64/Onecoat.app"
           ditto -c -k --keepParent "${app}" "${RUNNER_TEMP}/Onecoat.zip"
           echo "::notice title=size::アプリ $(du -sh "${app}" | cut -f1) / zip $(du -sh "${RUNNER_TEMP}/Onecoat.zip" | cut -f1) / 本体 $(du -sh "${app}/Contents/Resources/core" | cut -f1) / 部品 $(du -sh "${app}/Contents/Resources/node_modules" | cut -f1)"
