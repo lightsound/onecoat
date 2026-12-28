@@ -23,7 +23,9 @@ export function problemsOf(output: string): string[] {
   return found;
 }
 /** 相手のアプリの確かめを1回動かす。動かせなければ null（確かめの道具が無い、設定が無い、時間切れ） */
-const run = (root: string, seconds: number): Effect.Effect<string[] | null> =>
+/** 相手の確かめを待つ長さ（秒）。過ぎたら、動かせなかったことにする */
+const SECONDS = 30;
+const run = (root: string): Effect.Effect<string[] | null> =>
   Effect.promise(async (signal) => {
     const vp = join(root, "node_modules", ".bin", "vp");
     if (!existsSync(vp)) return null;
@@ -36,7 +38,7 @@ const run = (root: string, seconds: number): Effect.Effect<string[] | null> =>
     });
     const stop = () => child.kill();
     signal.addEventListener("abort", stop);
-    const late = setTimeout(stop, seconds * 1000);
+    const late = setTimeout(stop, SECONDS * 1000);
     try {
       const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
       if (code === 0) return [];
@@ -53,19 +55,19 @@ const run = (root: string, seconds: number): Effect.Effect<string[] | null> =>
  * 相手のアプリの確かめ役を作る。before は、直す前の結果を覚える（頼まれたら、AIが考えている間に動かしておく）。
  * after は、書いたあとに動かし、増えた問題があれば「戻して直させる問題」として返す（Q17: 型が合わない、書き方の決まり破り）。
  */
-export function targetCheck(root: string, seconds = 30) {
+export function targetCheck(root: string) {
   let base: ReadonlySet<string> | null = null;
   return {
     /** 直す前の結果を持っているか（確かめを動かせたか） */
     ready: () => base !== null,
     before: Effect.gen(function* () {
-      const found = yield* run(root, seconds);
+      const found = yield* run(root);
       base = found && new Set(found);
     }),
     after: (): Effect.Effect<Problem | null> =>
       Effect.gen(function* () {
         const had = base;
-        const found = yield* run(root, seconds);
+        const found = yield* run(root);
         if (found === null || had === null) return null;
         const added = found.filter((p) => !had.has(p));
         // 通ったら、今の結果を次の「直す前」にする

@@ -1,7 +1,7 @@
 // 短い命令（13番）。AIは「どこを、どう変えるか」だけを返し、ここがコードに当てる。判断だけで、ファイルは読み書きしない。
 // 名札は、AIに見せた時のコードの物。全部の命令を、その1つの版に対してまとめて当てる。1つでも当てられなければ、何も変えない。
 import { label, type ElementAt, type Span } from "./tags";
-type Where = "BEFORE" | "AFTER" | "FIRST" | "LAST";
+export type Where = "BEFORE" | "AFTER" | "FIRST" | "LAST";
 export type Command =
   | { op: "SET"; file: string; at: string; old: string; neu: string }
   | { op: "PUT"; file: string; at: string; last?: string; lines: readonly string[] }

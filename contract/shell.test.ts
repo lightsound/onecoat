@@ -26,5 +26,8 @@ test("本体の言葉を、外枠が全部同じ意味で読める", () => {
   expect(echo("shell", all)).toEqual(all.map(whole));
 }, 90_000);
 test("外枠が作る言葉を、本体が全部読める", () => {
-  for (const m of echo("made", [])) Schema.decodeUnknownSync(ToCore)(m);
+  // 読めない言葉があれば、ここで落ちる（decodeUnknownSync が投げる）
+  const made = echo("made", []);
+  expect(made.length).toBeGreaterThan(0);
+  expect(made.map((m) => Schema.decodeUnknownSync(ToCore)(m))).toHaveLength(made.length);
 }, 90_000);

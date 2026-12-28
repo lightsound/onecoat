@@ -154,7 +154,9 @@ test("名札の番号を1から3ずらすと、どの行の名札にもならな
 });
 test("ずれた名札の命令は、断られて何も変わらない", () => {
   const { names } = label(screen, elements(screen, "Room.tsx") ?? []);
-  for (const name of names.filter((n) => n !== "")) {
+  const tagged = names.filter((n) => n !== "");
+  expect(tagged.length).toBeGreaterThan(0);
+  for (const name of tagged) {
     const m = name.match(/^(.*?)(\d+)([abc]?)$/);
     for (const d of [-3, -2, -1, 1, 2, 3]) expect(run(`CUT ${m?.[1]}${Number(m?.[2]) + d}${m?.[3]}`)).toStartWith("断った: その名札はない");
   }
