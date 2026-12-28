@@ -512,10 +512,19 @@ func stateKept(w *mygo.Window, file string, n float64) string {
 }
 
 // pointScan は、キャンバスを拡大し、1枚目の枠の上を少しずつ場所を変えて押す。横の画面に「指している所」として want のファイルが出たら、その文を返す。
-const pointScan = `
-const board=document.querySelector("canvas");const el=board.parentElement;
+const pointScan = pointHead + pointZoom + pointBody
+
+// pointScanAgain は、拡大をもう足さずに、同じ所を指し直す（拡大を重ねるほど、押して探す所が増えて遅くなる）
+const pointScanAgain = pointHead + pointBody
+
+const pointHead = `
+const board=document.querySelector("canvas");const el=board.parentElement;`
+
+const pointZoom = `
 el.dispatchEvent(new WheelEvent("wheel",{ctrlKey:true,deltaY:-120,clientX:40,clientY:40,bubbles:true,cancelable:true}));
-await new Promise(r=>setTimeout(r,1500));
+await new Promise(r=>setTimeout(r,1500));`
+
+const pointBody = `
 const b=board.getBoundingClientRect();
 const f=[...document.querySelectorAll("iframe")].map(f=>f.getBoundingClientRect()).filter(r=>r.left>=b.left&&r.top>=b.top&&r.left<b.right-60&&r.top<b.bottom-60).sort((p,q)=>p.left+p.top-q.left-q.top);
 const r=f[0];if(!r)return "窓の中に枠がない";
@@ -595,13 +604,16 @@ func pointAskUndo(w *mygo.Window, file string) string {
 		return "指す: 戻しても、ファイルが元に戻らない"
 	}
 	fmt.Printf("指す: 押して指し（%s）、頼んでから %v ミリ秒でファイルが変わり、%v枚の枠に映った。戻すと、ファイルは元どおり\n", strings.TrimSpace(pointed), wrote.Milliseconds(), shown)
-	return lookStops(w, name, before, file)
+	if bad := lookStops(w, name, before, file, "「display:none」を「display:block」に", "押せない", "ボタンが押せなくなる直し"); bad != "" {
+		return bad
+	}
+	// 指した画面（/p0）では何も起きず、同じ部品を使うほかの画面（/p1）でだけボタンが押せなくなる直し
+	return lookStops(w, name, before, file, "「pointer-events:none」を「pointer-events:auto」に", "ほかの画面（/p1）: 押せない", "ほかの画面だけでボタンが押せなくなる直し")
 }
 
-// lookStops は、見た目の確かめの通し。ボタンが押せなくなる直しを頼み、「直していません」と理由が出て、ファイルが元のままなのを見る（11番、Q17）。
-func lookStops(w *mygo.Window, name string, before []byte, file string) string {
-	const ask = "「display:none」を「display:block」に"
-	if pointed, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(pointScan, name)); err != nil || !strings.Contains(pointed, name) {
+// lookStops は、見た目の確かめの通し。ボタンが押せなくなる直し（what）を頼み、「直していません」と理由（why）が出て、ファイルが元のままなのを見る（11番、Q17）。
+func lookStops(w *mygo.Window, name string, before []byte, file, ask, why, what string) string {
+	if pointed, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(pointScanAgain, name)); err != nil || !strings.Contains(pointed, name) {
 		return fmt.Sprint("見た目: 指せない ", pointed, err)
 	}
 	start := time.Now()
@@ -617,20 +629,20 @@ func lookStops(w *mygo.Window, name string, before []byte, file string) string {
 		}
 		for t := time.Now(); time.Since(t) < 10*time.Second; time.Sleep(50 * time.Millisecond) {
 			if now, err := os.ReadFile(file); err == nil && bytes.Equal(now, before) {
-				fmt.Println("見た目: このMacでは、確かめ用の窓が答えず、見た目の確かめは飛ばされた（押せなくなる直しが、そのまま入った。戻すと元どおり）")
+				fmt.Printf("見た目: このMacでは、確かめ用の窓が答えず、見た目の確かめは飛ばされた（%sが、そのまま入った。戻すと元どおり）\n", what)
 				return ""
 			}
 		}
 		return "見た目: 飛ばされた直しを戻しても、ファイルが元に戻らない"
 	}
-	if err != nil || !strings.Contains(said, "直していません") || !strings.Contains(said, "押せない") {
-		return fmt.Sprint("見た目: 押せなくなる直しなのに、止めなかった: ", said, err)
+	if err != nil || !strings.Contains(said, "直していません") || !strings.Contains(said, why) {
+		return fmt.Sprint("見た目: ", what, "なのに、止めなかった: ", said, err)
 	}
 	took := time.Since(start)
 	if now, err := os.ReadFile(file); err != nil || !bytes.Equal(now, before) {
 		return "見た目: 止めたのに、ファイルが元のままでない"
 	}
-	fmt.Printf("見た目: ボタンが押せなくなる直しを頼むと、%v ミリ秒で「直していません」と理由（押せない）が出て、ファイルは元のまま\n", took.Milliseconds())
+	fmt.Printf("見た目: %sを頼むと、%v ミリ秒で「直していません」と理由（%s）が出て、ファイルは元のまま\n", what, took.Milliseconds(), why)
 	return ""
 }
 

@@ -9,7 +9,13 @@ export type Fresh = { file: string; print: string };
 const codeSeen = new Set<(fresh: Fresh) => void>();
 /** 確かめ用の窓への頼み。この道の画面を開いて、見た目を調べる */
 export type Look = { n: number; path: string; want?: { file: string; print: string } };
-const lookSeen = new Set<(look: Look) => void>();
+const lookSeen = new Set<(looks: readonly Look[]) => void>();
+// 頼まれて、まだ答えていない「調べて」（何枚かを同時に調べる）
+let lookOpen: readonly Look[] = [];
+const lookTell = (next: readonly Look[]) => {
+  lookOpen = next;
+  for (const tell of lookSeen) tell(next);
+};
 let checker = false;
 const post = (m: Up) => {
   if (page) void Core.up(page, JSON.stringify(m));
@@ -27,7 +33,7 @@ function hear(line: string) {
   if (page) {
     const m = JSON.parse(line) as Down;
     if (m.t === "code") for (const tell of codeSeen) tell({ file: m.file, print: m.print });
-    else if (m.t === "look") for (const tell of lookSeen) tell({ n: m.n, path: m.path, ...(m.want ? { want: m.want } : {}) });
+    else if (m.t === "look") lookTell([...lookOpen, { n: m.n, path: m.path, ...(m.want ? { want: m.want } : {}) }]);
     else copy.hear(m);
     return;
   }
@@ -59,11 +65,11 @@ export const readCode = () =>
     },
     (f) => f,
   );
-/** この画面枠を、確かめ用の窓として名乗る。本体からの「調べて」が届くようになる */
+/** この画面枠を、確かめ用の窓として名乗る。本体からの「調べて」が届くようになる。返すのは、まだ答えていない「調べて」の一覧 */
 export const readLooks = () => {
   checker = true;
   post({ t: "checker" });
-  return stream<Look, Look>(
+  return stream<readonly Look[], readonly Look[]>(
     (tell) => {
       lookSeen.add(tell);
       return () => lookSeen.delete(tell);
@@ -71,11 +77,12 @@ export const readLooks = () => {
     (l) => l,
   );
 };
-/** 調べた結果を、本体へ返す */
-export const writeLooked = (n: number, bad: readonly { revert: boolean; why: string }[] | string) => {
-  post(typeof bad === "string" ? { t: "looked", n, bad: [], cannot: bad } : { t: "looked", n, bad });
+/** 調べた結果を、本体へ返す。答えた「調べて」は、一覧から外す */
+export const writeLooked = (n: number, seen: { bad: readonly { revert: boolean; why: string }[]; files: readonly string[] } | string) => {
+  post(typeof seen === "string" ? { t: "looked", n, bad: [], cannot: seen } : { t: "looked", n, bad: seen.bad, files: seen.files });
+  lookTell(lookOpen.filter((l) => l.n !== n));
 };
-export const writeAsk = (text: string, at?: { file: string; line: number; path?: string }) => {
+export const writeAsk = (text: string, at?: { file: string; line: number; path?: string; others?: readonly string[] }) => {
   copy.ask(text, at);
 };
 export const writeUndo = (id: string) => {

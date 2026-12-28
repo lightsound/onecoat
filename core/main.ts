@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { answer } from "./io/ai";
 import { targetCheck } from "./io/check";
-import { screenLook, type Bad } from "./io/look";
+import { screenLook, type Seen } from "./io/look";
 import { diskFiles, tmpPlace } from "./io/disk";
 import { Edits } from "./io/edits";
 import * as Fix from "./io/fix";
@@ -62,16 +62,16 @@ const main = Effect.gen(function* () {
   // 確かめ用の窓（あれば、その画面の番号）と、答えを待っている頼み
   let checker: number | null = null;
   let looks = 0;
-  const waiting = new Map<number, (bad: readonly Bad[] | null) => void>();
+  const waiting = new Map<number, (seen: Seen | null) => void>();
   /** 確かめ用の窓に、画面を開いて調べてもらう。窓が無い、決めた秒数答えない、窓が「調べられない」と言う、なら null */
   const look = screenLook((path, seconds, want) =>
-    Effect.promise<readonly Bad[] | null>(
+    Effect.promise<Seen | null>(
       (signal) =>
         new Promise((done) => {
           const to = checker;
           if (to === null) return done(null);
           const n = ++looks;
-          const end = (bad: readonly Bad[] | null) => {
+          const end = (bad: Seen | null) => {
             waiting.delete(n);
             clearTimeout(late);
             done(bad);
@@ -108,7 +108,7 @@ const main = Effect.gen(function* () {
       for (const e of Fix.editIds(run.id)) fix?.edits.cancel(e);
       happen({ is: "undone", id: run.id });
     }
-  type At = { readonly file: string; readonly line: number; readonly path?: string | undefined };
+  type At = { readonly file: string; readonly line: number; readonly path?: string | undefined; readonly others?: readonly string[] | undefined };
   const work = (id: string, text: string, at: At | undefined) =>
     Effect.gen(function* () {
       if (!fix || !at) {
@@ -130,7 +130,7 @@ const main = Effect.gen(function* () {
               [
                 answer(asked, shown, problem),
                 problem === null ? fix.check.before : Effect.void,
-                problem === null && at.path ? look.before(at.path) : Effect.void,
+                problem === null && at.path ? look.before(at.path, at.others) : Effect.void,
                 // 直させるときは、戻してから書き直すまでに少し間を空ける。同じファイルを続けて2回変えると、相手のViteの見張りが2回目を見落とし、古い画面を配り続ける（2026-12-27、Linuxで見た）
                 problem === null ? Effect.void : Effect.sleep("300 millis"),
               ],
@@ -142,7 +142,7 @@ const main = Effect.gen(function* () {
               const code = yield* fix.check.after();
               if (code?.revert) return code;
               const now = fix.files.read(at.file);
-              const seen = at.path && now !== null ? yield* look.after(at.path, { file: at.file, print: Fix.printOf(now) }) : "cannot";
+              const seen = at.path && now !== null ? yield* look.after(at.path, { file: at.file, print: Fix.printOf(now) }, at.others) : "cannot";
               unlooked = seen === "cannot";
               return seen === "cannot" ? code : (seen ?? code);
             }),
@@ -193,7 +193,7 @@ const main = Effect.gen(function* () {
                   : m.cannot),
           );
         }
-        waiting.get(m.n)?.(m.cannot === undefined ? m.bad : null);
+        waiting.get(m.n)?.(m.cannot === undefined ? { bad: m.bad, files: m.files ?? [] } : null);
         return;
       case "undo":
         // 先にコードから取り除く。取り除けなければ、「戻した」とは言わない

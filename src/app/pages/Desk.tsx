@@ -4,7 +4,7 @@ import { writePoint, type Pointed } from "../../data/point";
 import { readCode, readRuns, writeAsk, writeLink, writeNote, writeUndo } from "../../data/link";
 import Screen from "../../ui/screens/Desk/Desk";
 import Side from "../../ui/screens/Side/Side";
-import { frameUrl, toAsk, toCells } from "../rules";
+import { frameUrl, otherPaths, toAsk, toCells } from "../rules";
 export default function Desk() {
   const runs = createMemo(() => readRuns(), { loadingValue: [] });
   const mirror = createMemo(() => readMirror(), { loadingValue: null });
@@ -38,7 +38,7 @@ export default function Desk() {
           onAsk={(text) => {
             const at = pointed();
             const where = path();
-            writeAsk(text, at ? { ...at, ...(where ? { path: where } : {}) } : undefined);
+            writeAsk(text, at ? { ...at, ...(where ? { path: where, others: otherPaths(cells(), where) } : {}) } : undefined);
             point(null);
           }}
           onUndo={writeUndo}

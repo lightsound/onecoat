@@ -14,12 +14,23 @@ export const Run = S.Struct({
 });
 export const Up = S.Union([
   S.Struct({ t: S.Literal("have"), v: S.Int }),
-  // at は、指した所（映したアプリの中のファイルと行。path は、その画面の道）。無ければ、どこも指していない
-  S.Struct({ t: S.Literal("ask"), id: S.String, text: S.String, at: S.optional(S.Struct({ file: S.String, line: S.Int, path: S.optional(S.String) })) }),
+  // at は、指した所（映したアプリの中のファイルと行。path は、その画面の道。others は、並んでいるほかの画面の道）。無ければ、どこも指していない
+  S.Struct({
+    t: S.Literal("ask"),
+    id: S.String,
+    text: S.String,
+    at: S.optional(S.Struct({ file: S.String, line: S.Int, path: S.optional(S.String), others: S.optional(S.Array(S.String)) })),
+  }),
   // 確かめ用の窓（人には見せない別の窓）が名乗る。本体は、直した画面をここで開いて調べてもらう（11番）
   S.Struct({ t: S.Literal("checker") }),
-  // cannot は、調べられなかったときの理由（枠が動き出さない、など）。そのとき bad は空
-  S.Struct({ t: S.Literal("looked"), n: S.Int, bad: S.Array(S.Struct({ revert: S.Boolean, why: S.String })), cannot: S.optional(S.String) }),
+  // cannot は、調べられなかったときの理由（枠が動き出さない、など）。そのとき bad は空。files は、その画面が使っているファイル
+  S.Struct({
+    t: S.Literal("looked"),
+    n: S.Int,
+    bad: S.Array(S.Struct({ revert: S.Boolean, why: S.String })),
+    cannot: S.optional(S.String),
+    files: S.optional(S.Array(S.String)),
+  }),
   S.Struct({ t: S.Literal("undo"), id: S.String }),
 ]);
 export const Down = S.Union([
