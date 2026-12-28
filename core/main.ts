@@ -7,7 +7,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { answer } from "./io/ai";
-import { readAround } from "./io/around";
+import { readAround, readWanted } from "./io/around";
 import { targetCheck } from "./io/check";
 import { screenLook, type Looked } from "./io/look";
 import { diskFiles, tmpPlace } from "./io/disk";
@@ -15,7 +15,7 @@ import { Edits } from "./io/edits";
 import * as Fix from "./io/fix";
 import { mergeLines } from "./io/merge";
 import * as Store from "./io/store";
-import { NOTHING, type Around } from "./rules/around";
+import { NOTHING, type Around, type Wanted } from "./rules/around";
 import type { Note } from "./rules/notes";
 import { apply, since, type Event, type Runs } from "./rules/runs";
 const fromShell = Schema.decodeUnknownSync(Schema.fromJsonString(Shell.ToCore));
@@ -160,10 +160,17 @@ const main = Effect.gen(function* () {
       });
   /** 指した部品のまわり（19番）を集める係。本物のAIに頼むときに1回だけ読む。files は、そのとき見せたファイル（記録に残す） */
   const nearOf = (id: string, file: string) => {
-    const got: { near: Around | null } = { near: null };
+    const got: { near: Around | null; wanted: readonly Wanted[] } = { near: null, wanted: [] };
     return {
-      read: () => (got.near ??= mirror ? readAround(mirror, file, recentAt(id, file)) : NOTHING),
-      files: () => [got.near?.screen?.file, got.near?.spec?.file].flatMap((f) => (f === undefined ? [] : [f])),
+      read: (want: readonly string[]): Around => {
+        got.near ??= mirror ? readAround(mirror, file, recentAt(id, file)) : NOTHING;
+        if (mirror && want.length > 0) got.wanted = readWanted(mirror, want);
+        return { ...got.near, wanted: got.wanted };
+      },
+      files: () =>
+        [got.near?.screen?.file, got.near?.spec?.file, ...got.wanted.filter((w) => w.code !== null).map((w) => w.file)].flatMap((f) =>
+          f === undefined ? [] : [f],
+        ),
     };
   };
   type At = { readonly file: string; readonly line: number; readonly path?: string | undefined; readonly others?: readonly string[] | undefined };
