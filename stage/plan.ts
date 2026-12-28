@@ -36,21 +36,17 @@ export function farOf(cells: readonly Cell[], cam: Cam, view: { w: number; h: nu
     return c ? Math.hypot(cam.x + (c.x + CELL.w / 2) * cam.z - view.w / 2, cam.y + (c.y + CELL.h / 2) * cam.z - view.h / 2) : Infinity;
   };
 }
+/** 1回に入れ替える枠の数。一度にたくさん読み込んで、キャンバスが引っかからないようにする */
+const CHANGES = 2;
 /**
- * 欲しい画面の並び（近い順）に合わせて、枠を最大 changes 枚だけ入れ替える。
+ * 欲しい画面の並び（近い順）に合わせて、枠を最大 CHANGES 枚だけ入れ替える。
  * 欲しい画面をもう映している枠は、そのまま。空きが無ければ、欲しくない画面のうち、いちばん遠い枠を使う。
  * 返すのは「枠の番号 → 映す画面」。同じなら、元の並びをそのまま返す。
  */
-export function assignSlots(
-  slots: readonly (string | null)[],
-  want: readonly string[],
-  cap: number,
-  changes: number,
-  far: (id: string) => number,
-): readonly (string | null)[] {
+export function assignSlots(slots: readonly (string | null)[], want: readonly string[], cap: number, far: (id: string) => number): readonly (string | null)[] {
   const keep = new Set(want.slice(0, cap));
   const next = [...slots];
-  let left = changes;
+  let left = CHANGES;
   for (const id of want.slice(0, cap)) {
     if (left <= 0) break;
     if (next.includes(id)) continue;
@@ -125,16 +121,20 @@ export function predictStop(trail: readonly Step[], cam: Cam, view: { w: number;
   const tau = (d1 + d2) / 2 / Math.log(v1 / v2),
     vNow = v2 * Math.exp(-d2 / 2 / tau);
   if (tau > 900 || (!zooming && Math.abs(vNow) * tau > view.w * 1.2)) return null; // 遠すぎる予測は使わない
-  if (zooming) {
-    const z = Math.min(2, Math.max(0.02, Math.exp(b.z + vNow * tau * 0.65))),
-      r = z / cam.z,
-      dz = Math.exp(b.z - a.z) - 1;
-    // 動かない1点（指の位置）を割り出して、そこを中心に広げる
-    const fx = Math.abs(dz) > 1e-4 ? (a.x * Math.exp(b.z - a.z) - b.x) / dz : view.w / 2,
-      fy = Math.abs(dz) > 1e-4 ? (a.y * Math.exp(b.z - a.z) - b.y) / dz : view.h / 2;
-    return { x: fx - (fx - cam.x) * r, y: fy - (fy - cam.y) * r, z };
-  }
-  const len = Math.hypot(b.x - m.x, b.y - m.y) || 1,
-    go = vNow * tau;
+  return zooming ? zoomStop(a, b, vNow * tau, cam, view) : moveStop(m, b, vNow * tau, cam);
+}
+/** 拡大縮小が止まる所。go は、これから進む量（倍率の対数） */
+function zoomStop(a: Step, b: Step, go: number, cam: Cam, view: { w: number; h: number }): Cam {
+  const z = Math.min(2, Math.max(0.02, Math.exp(b.z + go * 0.65))),
+    r = z / cam.z,
+    dz = Math.exp(b.z - a.z) - 1;
+  // 動かない1点（指の位置）を割り出して、そこを中心に広げる
+  const fx = Math.abs(dz) > 1e-4 ? (a.x * Math.exp(b.z - a.z) - b.x) / dz : view.w / 2,
+    fy = Math.abs(dz) > 1e-4 ? (a.y * Math.exp(b.z - a.z) - b.y) / dz : view.h / 2;
+  return { x: fx - (fx - cam.x) * r, y: fy - (fy - cam.y) * r, z };
+}
+/** 移動が止まる所。go は、これから進む距離。向きは、最後の動き（m から b）のまま */
+function moveStop(m: Step, b: Step, go: number, cam: Cam): Cam {
+  const len = Math.hypot(b.x - m.x, b.y - m.y) || 1;
   return { x: cam.x + ((b.x - m.x) / len) * go, y: cam.y + ((b.y - m.y) / len) * go, z: cam.z };
 }

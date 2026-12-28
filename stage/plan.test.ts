@@ -17,28 +17,28 @@ test("枠の使い回し: 映している画面の枠は動かさず、1回に�
   const cam = { x: 40, y: 40, z: 0.2 };
   const far = farOf(grid, cam, win);
   const want = around(grid, cam, win, 0.15);
-  const first = assignSlots([], want, 24, 2, far);
+  const first = assignSlots([], want, 24, far);
   expect(first).toHaveLength(2);
   expect(first).toEqual(want.slice(0, 2));
   let slots = first;
-  for (let i = 0; i < 20; i++) slots = assignSlots(slots, want, 24, 2, far);
+  for (let i = 0; i < 20; i++) slots = assignSlots(slots, want, 24, far);
   // 全部そろったら、もう変わらない（同じ並びをそのまま返す）
   expect(new Set(slots)).toEqual(new Set(want.slice(0, 24)));
   expect(slots.slice(0, 2)).toEqual([...first]);
-  expect(assignSlots(slots, want, 24, 2, far)).toBe(slots);
+  expect(assignSlots(slots, want, 24, far)).toBe(slots);
 });
 test("枠の使い回し: 見えなくなった画面の枠は、ほかの画面が要るまで持つ。空きが無ければ、いちばん遠い枠から使う", () => {
   const far = (id: string) => Number(id.slice(1));
   // 枠は3枚まで。a1 a2 a3 を映している
   const had = ["a1", "a2", "a3"];
   // a2 だけが欲しい: 何も替えない（a1 と a3 の枠は、そのまま持つ）
-  expect(assignSlots(had, ["a2"], 3, 2, far)).toBe(had);
+  expect(assignSlots(had, ["a2"], 3, far)).toBe(had);
   // a2 と a9 が欲しい: 欲しくない物のうち、いちばん遠い a3 の枠を使う。枠の番号は変わらない
-  expect(assignSlots(had, ["a2", "a9"], 3, 2, far)).toEqual(["a1", "a2", "a9"]);
+  expect(assignSlots(had, ["a2", "a9"], 3, far)).toEqual(["a1", "a2", "a9"]);
   // 欲しい物だけで枠が埋まっていたら、何も替えない
-  expect(assignSlots(had, ["a1", "a2", "a3", "a9"], 3, 2, far)).toBe(had);
+  expect(assignSlots(had, ["a1", "a2", "a3", "a9"], 3, far)).toBe(had);
   // 空いた枠（null）があれば、先に使う
-  expect(assignSlots(["a1", null, "a3"], ["a9"], 3, 2, far)).toEqual(["a1", "a9", "a3"]);
+  expect(assignSlots(["a1", null, "a3"], ["a9"], 3, far)).toEqual(["a1", "a9", "a3"]);
 });
 test("枠の使い回し: 何をしても、同じ画面を2枚の枠に入れない。枠は上限を超えない", () => {
   fc.assert(
@@ -49,7 +49,7 @@ test("枠の使い回し: 何をしても、同じ画面を2枚の枠に入れ�
         let slots: readonly (string | null)[] = [];
         for (const [x, y, z] of cams) {
           const cam = { x, y, z };
-          slots = assignSlots(slots, around(grid, cam, win, 0.15), cap, 2, farOf(grid, cam, win));
+          slots = assignSlots(slots, around(grid, cam, win, 0.15), cap, farOf(grid, cam, win));
           const used = slots.filter((s) => s !== null);
           expect(new Set(used).size).toBe(used.length);
           expect(slots.length).toBeLessThanOrEqual(cap);

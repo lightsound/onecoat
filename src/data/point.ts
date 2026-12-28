@@ -1,7 +1,7 @@
 /** 指した所。映したアプリの中のファイルと行 */
 export type Pointed = { file: string; line: number };
 /** 枠の中の窓。知らせを送れることだけを使う */
-type Frame = { postMessage: (message: unknown, origin: string) => void };
+export type Frame = { postMessage: (message: unknown, origin: string) => void };
 let last: Frame | null = null;
 let asked = 0;
 /** 枠が答えた印（ファイル:行:文字目）を読む。読めなければ null */

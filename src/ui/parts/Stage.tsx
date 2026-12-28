@@ -4,11 +4,8 @@ import { around, assignSlots, CELL, farOf, hitFrame, isStill, placeSlots, predic
 import { Frame } from "./Frame";
 /** 本物の画面を入れる枠は、真ん中に近い順に、ここまで（2番） */
 const LIVE = 24;
-/** キャンバス。中の描き方は stage/ が持つ（地図の部品と同じ扱い）。WebGPUもWebGLも使えないときは failed の文を出す */
-export function Stage(props: {
-  label: string;
-  cells: readonly Cell[];
-  failed: string;
+/** 画面を映すときの、キャンバスの受け口。キャンバスを載せる画面（作業机）も、同じ受け口をそのまま持つ */
+export type Mirrored = {
   /** 枠の番号と画面の名前から、映す住所。無ければ、四角だけを描く。枠は使い回すので、住所の名前は枠の番号で決める */
   frameOf?: (slot: number, id: string) => string | null;
   onReady?: (name: string) => void;
@@ -16,7 +13,9 @@ export function Stage(props: {
   fresh?: { file: string; print: string } | null;
   /** 枠の上を押した。frame は、その枠の中の窓。x と y は、枠の中の場所。枠の無い所を押したら null */
   onPoint?: (hit: { id: string; frame: Window; x: number; y: number } | null) => void;
-}) {
+};
+/** キャンバス。中の描き方は stage/ が持つ（地図の部品と同じ扱い）。WebGPUもWebGLも使えないときは failed の文を出す */
+export function Stage(props: { label: string; cells: readonly Cell[]; failed: string } & Mirrored) {
   // 枠の番号 → 枠そのもの（押した所を、枠の中へ伝えるため）
   const frames = new Map<number, HTMLIFrameElement>();
   const [canvas, setCanvas] = createSignal<HTMLCanvasElement | null>(null);
@@ -36,7 +35,7 @@ export function Stage(props: {
   const move: { slots: readonly (string | null)[]; trail: Step[]; at: number; waiting: boolean } = { slots: [], trail: [], at: 0, waiting: false };
   /** カメラが at のときに要る画面へ、枠を2枚まで入れ替える。替えたら true */
   const settle = (at: Cam, now: Cam, margin: number): boolean => {
-    const next = assignSlots(move.slots, around(props.cells, at, view(), margin), LIVE, 2, farOf(props.cells, now, view()));
+    const next = assignSlots(move.slots, around(props.cells, at, view(), margin), LIVE, farOf(props.cells, now, view()));
     if (next === move.slots) return false;
     move.slots = next;
     setSlots(next);

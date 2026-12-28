@@ -42,5 +42,5 @@ export default { meta: { name: "place" }, rules: {
   // 失敗を、だれにも知らせずに捨てない
   "no-swallow": { create: (c) => ({ CatchClause(n) { if (!n.param) return c.report({ node: n, message: "失敗を捨てない。理由を受け取り、人に見える状態か記録に残す。" }); const [v] = c.sourceCode.getDeclaredVariables(n); if (v && !v.references.length) c.report({ node: n, message: "失敗の理由を使っていない。人に見える状態か記録に残す。" }); }, CallExpression(n) { if (n.callee.property?.name === "catch" && /^\(\s*\w*\s*\)\s*=>\s*(\{\s*\}|null|undefined)$/.test(c.sourceCode.getText(n.arguments[0] ?? n))) c.report({ node: n, message: "失敗を捨てない。" }); } }) },
   // 検査を消すコメント
-  "no-off": { create: (c) => ({ Program() { for (const k of c.sourceCode.getAllComments()) if (/(oxlint|eslint)-disable|@ts-(ignore|nocheck|expect-error)|@effect-diagnostics/.test(k.value)) c.report({ loc: k.loc, message: "検査を消すコメントを書かない。" }); } }) },
+  "no-off": { create: (c) => ({ Program() { for (const k of c.sourceCode.getAllComments()) if (/(oxlint|eslint)-disable|@ts-(ignore|nocheck|expect-error)|@effect-diagnostics|fallow-(ignore|override)/.test(k.value)) c.report({ loc: k.loc, message: "検査を消すコメントを書かない。" }); } }) },
 } };

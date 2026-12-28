@@ -1,0 +1,338 @@
+// Fallow（使っていないコード、重なったコード、込み入りすぎたコードを見つける道具）の設定。
+// 持ち主の決定（2026-12-27、docs/undecided.md のQ34）: 最も厳しい設定にし、見つけたら全部の確かめを落とす。
+// 決まり: 例外は、このファイルか checks/fallow/ の控えにだけ書き、理由を添える。コードの中に「見ないで」のコメントは書かない（docs/code-rules.md）。
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  // 設定をよそ（ネットや部品）から読み足さない
+  "sealed": true,
+  // 読めないファイルがあったら落とす（黙って飛ばさない）
+  "failOnParseError": true,
+  // 入口のファイルが書き出している物も、使われているか見る
+  "includeEntryExports": true,
+
+  // reference/ は手本の置き場で、直さない決まり（AGENTS.md）。確かめの対象から外す（docs/code-rules.md）
+  "ignorePatterns": ["reference/**"],
+
+  // 入口（Fallowが自分では見つけられない、外から起こされるファイル）
+  "entry": [
+    "core/main.ts", // 本体。外枠（shell/）が起こす
+    "mirror/host.mjs", // 映すアプリを起こす役。外枠がNodeで起こす
+    "mirror/fixture/index.html", // 確かめ用のいちばん小さなアプリ。外から起こして使う
+    "mygo.config.ts", // 外枠の道具（mygo）が読む設定
+    "**/*.stories.ts", // 画面の見本の状態。名前の決まりで読まれる（18番）
+  ],
+  // 開発用の入口（配るアプリには入らない）。全部の確かめ（checks/tasks.ts）や設定から、命令や文字の名前で呼ばれる
+  "supportEntry": [
+    "checks/bindings.ts",
+    "checks/gen-go.ts",
+    "checks/guard.ts", // bunfig.toml が呼ぶ番人
+    "checks/parts-check.ts",
+    "checks/parts.ts",
+    "checks/specs.ts",
+    "checks/whole.ts",
+    "checks/sample-rules.ts",
+    "checks/class-rules.mjs", // checks/lint.ts が文字の名前で読む検査
+    "checks/ui-rules.mjs",
+    "checks/place-rules.mjs",
+  ],
+
+  // 決まりは全部「error」（見つけたら確かめを落とす）。Fallow 4.1.0 が持つ144個の全部。初めは切ってある物（test-only-export、private-type-leak、untested-file など）も入れた。
+  // この道具に合わない仲間（ReactやVueなどの決まり）は、何も見つけないだけなので、そのまま入れておく。
+  "rules": {
+    // 使っていないコード
+    "unused-file": "error",
+    "unused-export": "error",
+    "unused-type": "error",
+    "private-type-leak": "error",
+    "deprecated-export-in-use": "error",
+    "unused-enum-member": "error",
+    "unused-class-member": "error",
+    "unused-namespace-member": "error",
+    "unused-protected-class-member": "error",
+    "namespace-escape": "error",
+    "test-only-export": "error",
+    "test-only-file": "error",
+    "unconsumed-workspace-export": "error",
+    "unused-package-import": "error",
+    "missing-package-target": "error",
+    "low-signal-test": "error",
+    "unused-store-member": "error",
+    "unprovided-inject": "error",
+    "unrendered-component": "error",
+    "unused-component-prop": "error",
+    "absent-component-prop": "error",
+    "constant-parameter": "error",
+    "unused-component-emit": "error",
+    "unused-component-input": "error",
+    "unused-component-output": "error",
+    "unused-svelte-event": "error",
+    "unused-effect-layer": "error",
+    "unused-tagged-error": "error",
+    "unproduced-catch-tag": "error",
+    "unused-server-action": "error",
+    "unused-load-data-key": "error",
+    "prop-drilling": "error",
+    "thin-wrapper": "error",
+    "duplicate-prop-shape": "error",
+    "unresolved-import": "error",
+    "duplicate-export": "error",
+    "duplicate-export-alias": "error",
+    // 部品の書き忘れ、使っていない部品
+    "unused-dependency": "error",
+    "unused-dev-dependency": "error",
+    "unused-optional-dependency": "error",
+    "unlisted-dependency": "error",
+    "unlisted-binary": "error",
+    "type-only-dependency": "error",
+    "test-only-dependency": "error",
+    "dev-dependency-in-production": "error",
+    "unused-catalog-entry": "error",
+    "empty-catalog-group": "error",
+    "unresolved-catalog-reference": "error",
+    "unused-dependency-override": "error",
+    "misconfigured-dependency-override": "error",
+    // 込み入りすぎ、テストの届かない所
+    "css-token-drift": "error",
+    "css-duplicate-block": "error",
+    "css-selector-complexity": "error",
+    "css-dead-surface": "error",
+    "css-broken-reference": "error",
+    "high-cyclomatic-complexity": "error",
+    "high-cognitive-complexity": "error",
+    "high-crap-score": "error",
+    "long-file": "error",
+    "untested-file": "error",
+    "untested-export": "error",
+    "invalid-threshold-override": "error",
+    // 輪になった読み込み、箱の間の決まり
+    "circular-dependency": "error",
+    "re-export-cycle": "error",
+    "package-cycle": "error",
+    "boundary-violation": "error",
+    "boundary-coverage": "error",
+    "boundary-call-violation": "error",
+    // 切り替えの旗
+    "feature-flag": "error",
+    // 「見ないで」のコメント
+    "stale-suppression": "error",
+    "missing-suppression-reason": "error",
+    // 重なったコード
+    "code-duplication": "error",
+    "invalid-suppression-marker": "error",
+    // 安全（あやしい書き方の候補）
+    "angular-trusted-html": "error",
+    "cleartext-transport": "error",
+    "client-server-leak": "error",
+    "code-injection": "error",
+    "command-injection": "error",
+    "dangerous-html": "error",
+    "deprecated-cipher": "error",
+    "dom-document-write": "error",
+    "dynamic-module-load": "error",
+    "dynamic-regex": "error",
+    "electron-unsafe-webpreferences": "error",
+    "hardcoded-secret": "error",
+    "header-injection": "error",
+    "insecure-cookie": "error",
+    "insecure-randomness": "error",
+    "insecure-temp-file": "error",
+    "jquery-html": "error",
+    "jwt-alg-none": "error",
+    "jwt-verify-missing-algorithms": "error",
+    "llm-call-injection": "error",
+    "mass-assignment": "error",
+    "mysql-multiple-statements": "error",
+    "nextjs-open-redirect": "error",
+    "nosql-injection": "error",
+    "open-redirect": "error",
+    "path-traversal": "error",
+    "permissive-cors": "error",
+    "postmessage-wildcard-origin": "error",
+    "prototype-pollution": "error",
+    "react-router-open-redirect": "error",
+    "redos-regex": "error",
+    "remix-open-redirect": "error",
+    "resource-amplification": "error",
+    "route-send-file": "error",
+    "secret-pii-log": "error",
+    "secret-to-network": "error",
+    "server-only-import": "error",
+    "sql-injection": "error",
+    "ssrf": "error",
+    "ssti": "error",
+    "template-escape-bypass": "error",
+    "tls-validation-disabled": "error",
+    "unsafe-buffer-alloc": "error",
+    "unsafe-deserialization": "error",
+    "weak-crypto": "error",
+    "webview-injection": "error",
+    "world-writable-permission": "error",
+    "xpath-injection": "error",
+    "xxe": "error",
+    "zip-slip": "error",
+    // 書き方の決まり
+    "policy-violation": "error",
+    "invalid-client-export": "error",
+    "mixed-client-server-barrel": "error",
+    "misplaced-directive": "error",
+    "route-collision": "error",
+    "dynamic-segment-name-conflict": "error",
+    // 直しの差の見張り
+    "weakened-test": "error",
+    "added-suppression": "error",
+    "test-only-branch": "error",
+    "diverged-clone-sibling": "error",
+    "added-dependency": "error",
+    "introduced-clone-group": "error",
+    // まとめの名前（同じ仲間をまとめて指す）
+    "complexity": "error",
+    "coverage-gaps": "error",
+    "security-sinks": "error",
+    "server-leaks": "error",
+    "unused-deps": "error",
+    "misplaced-deps": "error",
+    "cycles": "error",
+    "boundaries": "error",
+    "suppressions": "error",
+  },
+
+  // 重なったコード: 名前だけ変えた写しも見つける形（structural）。テストも見る。1行でも重なれば落とす（0%）
+  "duplication": {
+    "mode": "structural",
+    "threshold": 0,
+    "tests": { "ignore": false },
+    // 見本アプリの検査は、ツールの検査（checks/ui-rules.mjs）から機械が作る写し（checks/sample-rules.ts。食い違いはテストが止める）
+    "ignore": ["samples/tournament/checks/rules.mjs"],
+    // 見本アプリとツールは別々のアプリ（見本は、映される相手の役。ツールのコードを読めない）。
+    // データを流す小さな道具（stream.ts）は、それぞれが自分の物を持つ（10番）。中身が変われば、また言われる
+    "ignoredClones": ["dup:853c7a95bb757a85:2"],
+  },
+
+  // 込み入りすぎ: 物差しはFallowの元の値（道の数20、読みにくさ15、CRAP 30、1つの関数60行）。1ファイルは500行まで
+  "health": {
+    "maxFileLines": 500,
+    "failOnStaleThresholdOverride": "stale",
+    // コードの中のコメントで物差しをゆるめさせない
+    "inlineThresholdOverrides": false,
+    "suggestInlineSuppression": false,
+    // 検査の決まりのテストは、1件が数行の「止まる例、通る例」の一覧（今は約170件）。割っても読みやすくならないので、ここだけ800行まで
+    "thresholdOverrides": [{ "files": ["checks/rules.test.ts"], "maxFileLines": 800 }],
+  },
+
+  // 「テストからしか使われていない書き出し」は、自分のファイルの中でも使っていない物だけを言う。
+  // 中で使いながら、テストが直に確かめるために書き出している計算（例: src/data/look.ts の readBad）は、正しい形なので言わない。
+  // 「どこからも使われていない書き出し」（unused-export）のほうは、中で使っていても言う（ゆるめない）
+  "ignoreExportsUsedInFile": { "testOnlyExports": true },
+
+  // 弱いテスト: 「本当の時間を待つ」（real-timer-wait）だけは見ない。画面のテストは、映すアプリを本当に起こし、
+  // 「何も起きない」ことを、本当に待って確かめる（例: 合っている指紋では、枠が開き直さない）。にせの時計では確かめられない。
+  // その代わり、初めは切ってある「守りのない、くり返しの中の確かめ」（unguarded-assertion-loop）を入れた
+  "lowSignalTests": {
+    "categories": [
+      "smoke",
+      "mock-call-mirror",
+      "wall-clock-perf",
+      "duplicate-table-case",
+      "empty-test-body",
+      "discarded-test-result",
+      "no-production-reach",
+      "unguarded-assertion-loop",
+    ],
+  },
+
+  // 古い借り（この設定を入れた日に、もうあった指摘）の控え。ここに載っている物だけは落とさない。新しく増えた物は落とす。
+  // 直したら、控えを作り直して減らす: fallow health --save-baseline checks/fallow/health.json（重なりは fallow duplication --save-baseline checks/fallow/duplication.json）
+  // 控えは増やさない。mainより増えると、確かめが落ちる（checks/tasks.ts）。どうしても増やすときは、人に聞く
+  "baselines": { "health": "checks/fallow/health.json", "duplication": "checks/fallow/duplication.json" },
+
+  // ---- ここから下は例外。1つずつ理由を書く。理由の無い例外は足さない ----
+
+  // 使っているのに、Fallowからは見えない部品
+  "ignoreDependencies": [
+    "@shadcn/lint", // checks/lint.ts が、検査の名前（文字）で読む
+    "eslint-plugin-better-tailwindcss", // 同じ
+    "@solidjs/compiler", // @solidjs/vite-plugin が中で使う。版を固定するために名前を書いている（20番）
+    "fallow", // この道具そのもの。checks/tasks.ts が命令として呼ぶ
+  ],
+  // Goと一緒に入る道具（部品ではない）。checks/gen-go.ts が呼ぶ
+  "ignoreBinaries": ["gofmt"],
+  // 名前の決まりで、外の道具が読む書き出し
+  "ignoreExports": [
+    { "file": "checks/guard.ts", "exports": ["scanner"] }, // Bunが、部品を入れる直前に読む（bunfig.toml）
+    { "file": "checks/{class,ui,place}-rules.mjs", "exports": ["default"] }, // 検査の道具（Oxlint）が読む
+    { "file": "mygo.config.ts", "exports": ["default"] }, // 外枠の道具（mygo）が読む
+    { "file": "**/*.stories.ts", "exports": ["*"] }, // 画面の見本の状態。1つの書き出しが1つの状態（18番）
+  ],
+  "overrides": [
+    {
+      // 「テストが届いていない」の3つの決まりは、テストからの読み込みをたどって数える（本当に動かして測った数ではない）。
+      // 下の場所は、テストが読み込みではなく「本当に起こして」確かめるので、たどれず、いつも「届いていない」と出てしまう:
+      // - 見本アプリと確かめ用アプリ: 映される相手の役。画面のテストと本物の窓の確かめ（checks/whole.ts）が、外から起こして見る
+      // - ページ（src/app/pages）と入口: つなぐだけ。本物の窓の確かめが見る
+      // - src/data: テスト（link.test.ts、world.test.ts）が、毎回新しい写しを読むために、変わる住所で読み込む
+      // 本当に測った数（カバレッジ）を渡せるようになったら、この例外を消す（docs/unverified.md）
+      "files": [
+        "samples/**",
+        "mirror/fixture/**",
+        "src/app/pages/**",
+        "src/main.tsx",
+        "index.html",
+        "mygo.config.ts",
+        "src/data/link.ts",
+        "src/data/look.ts",
+        "src/data/mirror.ts",
+        "src/data/stream.ts",
+        "src/data/mygo.ts",
+      ],
+      "rules": { "untested-file": "off", "untested-export": "off", "high-crap-score": "off" },
+    },
+    {
+      // 検査の決まりは、Oxlintが文字の名前で読み、テスト（checks/rules.test.ts）が直に読む。Fallowには、テストからの読み込みしか見えない
+      "files": ["checks/class-rules.mjs", "checks/ui-rules.mjs"],
+      "rules": { "test-only-export": "off" },
+    },
+    {
+      // 画面のテストが使う命令（映すアプリを起こす、直す）と小道具。テストの設定（vitest.config.ts）とテストだけが読むのが正しい
+      "files": ["checks/mirror-commands.ts", "checks/browser-kit.ts"],
+      "rules": { "test-only-export": "off", "test-only-file": "off" },
+    },
+    {
+      // 見本のデータ。読めるのは見本の状態（.stories.ts）とテストだけ、という決まり（checks/ui-rules.mjs）なので、いつも「テストだけ」になる
+      "files": ["src/ui/samples.ts", "samples/tournament/src/ui/samples.ts"],
+      "rules": { "test-only-export": "off", "test-only-file": "off" },
+    },
+  ],
+
+  // 箱の間の読み込み（docs/code-rules.md の表と同じ）。今ある検査（checks/place-rules.mjs、ui-rules.mjs）と二重に見張る。
+  // 上から順に、最初に合った箱に入る。どの箱にも入らないファイルがあれば落とす
+  "boundaries": {
+    "coverage": { "requireAllFiles": true },
+    "zones": [
+      { "name": "tests", "patterns": ["**/*.test.ts", "**/*.test.tsx"] },
+      { "name": "reader", "patterns": ["mirror/read.mjs", "mirror/read.d.mts"] }, // コードを読む道具。Yukuを呼ぶのはここだけ
+      { "name": "contract", "patterns": ["contract/**"] },
+      { "name": "core-rules", "patterns": ["core/rules/**"] },
+      { "name": "core-io", "patterns": ["core/io/**"] },
+      { "name": "core-main", "patterns": ["core/main.ts"] },
+      { "name": "page", "patterns": ["src/**", "index.html"] },
+      { "name": "stage", "patterns": ["stage/**"] },
+      { "name": "mirror", "patterns": ["mirror/**"] },
+      { "name": "samples", "patterns": ["samples/**"] },
+      { "name": "tools", "patterns": ["checks/**", "*.config.ts"] },
+    ],
+    "rules": [
+      { "from": "contract", "allow": [] },
+      { "from": "core-rules", "allow": [], "allowTypeOnly": ["contract"] },
+      { "from": "core-io", "allow": ["core-rules", "reader"], "allowTypeOnly": ["contract"] },
+      { "from": "core-main", "allow": ["core-rules", "core-io", "contract"] },
+      { "from": "page", "allow": ["stage"], "allowTypeOnly": ["contract"] },
+      { "from": "stage", "allow": [] },
+      { "from": "mirror", "allow": ["reader"] },
+      { "from": "reader", "allow": [] },
+      { "from": "samples", "allow": [] },
+      // テストと開発用の道具は、確かめる相手を読む
+      { "from": "tests", "allow": ["reader", "contract", "core-rules", "core-io", "core-main", "page", "stage", "mirror", "samples", "tools"] },
+      { "from": "tools", "allow": ["reader", "contract", "core-rules", "core-io", "core-main", "page", "stage", "mirror", "samples"] },
+    ],
+  },
+}

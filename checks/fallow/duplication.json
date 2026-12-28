@@ -1,0 +1,47 @@
+{
+  "version": 4,
+  "duplication": {
+    "settings": {
+      "mode": "structural",
+      "production": false,
+      "type_aware": false,
+      "thresholds": {
+        "min_tokens": 50,
+        "min_lines": 5,
+        "min_occurrences": 2,
+        "threshold": 0.0,
+        "tests": {
+          "ignore": false
+        },
+        "normalization": {
+          "ignore_identifiers": true,
+          "locals_only": true,
+          "ignore_string_values": false,
+          "ignore_numeric_values": false,
+          "consistent_identifiers": true
+        },
+        "ignore_imports": true,
+        "cross_language": false,
+        "skip_local": false,
+        "ignore_symlinks": true,
+        "ignore_defaults": true,
+        "ignore": ["samples/tournament/checks/rules.mjs"],
+        "ignored_clones": ["dup:853c7a95bb757a85:2"]
+      }
+    },
+    "normalized_clone_fingerprints": [
+      "dup:0cd85915d558db7e:2",
+      "dup:1c7b5781d7c1c2ce:2",
+      "dup:202956a8c7e48980:2",
+      "dup:544404af3004f6fe:2",
+      "dup:57e05f07ecde1806:4",
+      "dup:683f8f6a666151d3:2",
+      "dup:8f21fca366e408f7:2",
+      "dup:a3f3b86cfd244304:2",
+      "dup:a96f0236dafc9ab4:2",
+      "dup:aee11efe9c5f01d9:2",
+      "dup:c90fbe8e9a55607f:2",
+      "dup:e6bf64752cd937a9:2"
+    ]
+  }
+}

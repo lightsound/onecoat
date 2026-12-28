@@ -11,7 +11,7 @@ export type Event =
   | { is: "kept"; id: string };
 const over = (r: Run) => r.state === "done" || r.state === "undone" || r.state === "failed";
 /** 出来事を1つ当てる。変わらなければ null */
-export function step(run: Run | undefined, e: Event): Run | null {
+function step(run: Run | undefined, e: Event): Run | null {
   switch (e.is) {
     case "asked":
       return run ? null : { id: e.id, asked: e.text, state: "thinking", said: "", screens: [] };

@@ -1,7 +1,7 @@
 /** 見た目の確かめで見つかった問題。revert は、戻して直させる物（mirror/look.mjs） */
 export type Bad = { revert: boolean; why: string };
 /** 枠の中の窓。知らせを送れることだけを使う */
-type Frame = { postMessage: (message: unknown, origin: string) => void };
+export type Frame = { postMessage: (message: unknown, origin: string) => void };
 /** 枠が答えた問題の一覧を読む。形が違う物は捨てる */
 export function readBad(bad: unknown): Bad[] {
   if (!Array.isArray(bad)) return [];

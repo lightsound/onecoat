@@ -1,0 +1,566 @@
+{
+  "version": 4,
+  "health": {
+    "settings": {
+      "mode": "identity",
+      "production": false,
+      "type_aware": false,
+      "thresholds": {
+        "max_cyclomatic": 20,
+        "max_cognitive": 15,
+        "max_crap": 30.0,
+        "max_file_lines": 500,
+        "max_unit_size": 60,
+        "cyclomatic_policy": "standard",
+        "threshold_overrides": [
+          {
+            "files": ["checks/rules.test.ts"],
+            "max_file_lines": 800
+          }
+        ],
+        "ignore": [],
+        "crap_coverage": "estimate",
+        "inline_threshold_overrides": false
+      }
+    },
+    "identity_finding_counts": {
+      "checks/class-rules.mjs\u0000JSXAttribute": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "checks/gen-go.ts\u0000<arrow>": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "checks/gen-go.ts\u0000goType": {
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "checks/gen-go.ts\u0000kinds": {
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "checks/guard.ts\u0000scan": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "checks/mirror-commands.ts\u0000<arrow>": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "checks/mirror-commands.ts\u0000child.stderr.on(\"data\")": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "checks/mirror-commands.ts\u0000mirrorUp": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "checks/parts-check.ts\u0000CallExpression": {
+        "crap_critical": {
+          "count": 1
+        }
+      },
+      "checks/parts-check.ts\u0000ImportExpression": {
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "checks/parts-check.ts\u0000JSXOpeningElement": {
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "checks/parts-check.ts\u0000NewExpression": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "checks/parts-check.ts\u0000VariableDeclarator": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "checks/parts-check.ts\u0000css": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "checks/parts-check.ts\u0000paths": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "checks/parts-check.ts\u0000spec": {
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "checks/parts-check.ts\u0000str": {
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "checks/place-rules.mjs\u0000CallExpression": {
+        "crap_high": {
+          "count": 1
+        },
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "checks/place-rules.mjs\u0000VariableDeclarator": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "checks/place-rules.mjs\u0000see": {
+        "complexity_critical": {
+          "count": 1
+        },
+        "crap_critical": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "checks/ui-rules.mjs\u0000CallExpression": {
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "checks/ui-rules.mjs\u0000JSXAttribute": {
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "checks/ui-rules.mjs\u0000Program:exit": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "checks/ui-rules.mjs\u0000check": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "checks/ui-rules.mjs\u0000looksAtSize": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "checks/whole.ts\u0000told": {
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "core/io/edits.test.ts\u0000broken": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "core/io/edits.test.ts\u0000simulate": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "core/io/edits.ts\u0000apply": {
+        "complexity_moderate": {
+          "count": 1
+        },
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "core/io/edits.ts\u0000revert": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "core/io/fix.ts\u0000attempt": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "core/main.test.ts\u0000test(\"止めると、動いている仕事が止まり、戻したことになる（遅れて「直しました」にならな...\")": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "core/main.test.ts\u0000test(\"頼む → 直した → 戻す が、1バイトずつ届いても通る\")": {
+        "complexity_moderate": {
+          "count": 1
+        },
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "core/main.test.ts\u0000withMirror": {
+        "complexity_moderate": {
+          "count": 1
+        },
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "core/main.ts\u0000onPage": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "core/rules/commands.ts\u0000applyToFile": {
+        "complexity_critical": {
+          "count": 1
+        },
+        "crap_critical": {
+          "count": 1
+        }
+      },
+      "core/rules/commands.ts\u0000parseAll": {
+        "complexity_critical": {
+          "count": 1
+        },
+        "crap_critical": {
+          "count": 1
+        }
+      },
+      "core/rules/runs.ts\u0000step": {
+        "complexity_critical": {
+          "count": 1
+        },
+        "crap_critical": {
+          "count": 1
+        }
+      },
+      "core/rules/tags.ts\u0000<arrow>": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "mirror/evidence.mjs\u0000handler": {
+        "complexity_high": {
+          "count": 1
+        },
+        "crap_high": {
+          "count": 1
+        }
+      },
+      "mirror/read.mjs\u0000walk": {
+        "crap_moderate": {
+          "count": 2
+        }
+      },
+      "samples/tournament/checks/rules.mjs\u0000Program:exit": {
+        "complexity_high": {
+          "count": 1
+        }
+      },
+      "src/data/copy.ts\u0000hear": {
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "src/data/world.test.ts\u0000<arrow>": {
+        "complexity_moderate": {
+          "count": 1
+        },
+        "crap_moderate": {
+          "count": 1
+        }
+      },
+      "src/data/world.test.ts\u0000world": {
+        "complexity_critical": {
+          "count": 1
+        },
+        "crap_critical": {
+          "count": 1
+        }
+      },
+      "src/ui/lib/markdown.ts\u0000<arrow>": {
+        "crap_moderate": {
+          "count": 2
+        }
+      }
+    },
+    "anchors": {
+      "checks/class-rules.mjs\u0000JSXAttribute": {
+        "cyclomatic": 11,
+        "cognitive": 8,
+        "lines": 9
+      },
+      "checks/gen-go.ts\u0000<arrow>": {
+        "cyclomatic": 5,
+        "cognitive": 10,
+        "lines": 1
+      },
+      "checks/gen-go.ts\u0000goType": {
+        "cyclomatic": 9,
+        "cognitive": 7,
+        "lines": 13
+      },
+      "checks/gen-go.ts\u0000kinds": {
+        "cyclomatic": 7,
+        "cognitive": 3,
+        "lines": 14
+      },
+      "checks/guard.ts\u0000scan": {
+        "cyclomatic": 5,
+        "cognitive": 5,
+        "lines": 8
+      },
+      "checks/mirror-commands.ts\u0000<arrow>": {
+        "cyclomatic": 6,
+        "cognitive": 1,
+        "lines": 16
+      },
+      "checks/mirror-commands.ts\u0000child.stderr.on(\"data\")": {
+        "cyclomatic": 5,
+        "cognitive": 4,
+        "lines": 4
+      },
+      "checks/mirror-commands.ts\u0000mirrorUp": {
+        "cyclomatic": 5,
+        "cognitive": 4,
+        "lines": 12
+      },
+      "checks/parts-check.ts\u0000CallExpression": {
+        "cyclomatic": 12,
+        "cognitive": 6,
+        "lines": 7
+      },
+      "checks/parts-check.ts\u0000ImportExpression": {
+        "cyclomatic": 7,
+        "cognitive": 7,
+        "lines": 6
+      },
+      "checks/parts-check.ts\u0000JSXOpeningElement": {
+        "cyclomatic": 7,
+        "cognitive": 8,
+        "lines": 9
+      },
+      "checks/parts-check.ts\u0000NewExpression": {
+        "cyclomatic": 6,
+        "cognitive": 4,
+        "lines": 5
+      },
+      "checks/parts-check.ts\u0000VariableDeclarator": {
+        "cyclomatic": 5,
+        "cognitive": 2,
+        "lines": 3
+      },
+      "checks/parts-check.ts\u0000css": {
+        "cyclomatic": 5,
+        "cognitive": 5,
+        "lines": 6
+      },
+      "checks/parts-check.ts\u0000paths": {
+        "cyclomatic": 5,
+        "cognitive": 2,
+        "lines": 1
+      },
+      "checks/parts-check.ts\u0000spec": {
+        "cyclomatic": 9,
+        "cognitive": 7,
+        "lines": 10
+      },
+      "checks/parts-check.ts\u0000str": {
+        "cyclomatic": 9,
+        "cognitive": 10,
+        "lines": 8
+      },
+      "checks/place-rules.mjs\u0000CallExpression": {
+        "cyclomatic": 7,
+        "cognitive": 4,
+        "lines": 1
+      },
+      "checks/place-rules.mjs\u0000VariableDeclarator": {
+        "cyclomatic": 5,
+        "cognitive": 2,
+        "lines": 1
+      },
+      "checks/place-rules.mjs\u0000see": {
+        "cyclomatic": 22,
+        "cognitive": 25,
+        "lines": 12
+      },
+      "checks/ui-rules.mjs\u0000CallExpression": {
+        "cyclomatic": 14,
+        "cognitive": 11,
+        "lines": 13
+      },
+      "checks/ui-rules.mjs\u0000JSXAttribute": {
+        "cyclomatic": 18,
+        "cognitive": 12,
+        "lines": 27
+      },
+      "checks/ui-rules.mjs\u0000Program:exit": {
+        "cyclomatic": 15,
+        "cognitive": 16,
+        "lines": 20
+      },
+      "checks/ui-rules.mjs\u0000check": {
+        "cyclomatic": 11,
+        "cognitive": 7,
+        "lines": 14
+      },
+      "checks/ui-rules.mjs\u0000looksAtSize": {
+        "cyclomatic": 11,
+        "cognitive": 5,
+        "lines": 7
+      },
+      "checks/whole.ts\u0000told": {
+        "cyclomatic": 9,
+        "cognitive": 1,
+        "lines": 10
+      },
+      "core/io/edits.test.ts\u0000broken": {
+        "cyclomatic": 17,
+        "cognitive": 27,
+        "lines": 20
+      },
+      "core/io/edits.test.ts\u0000simulate": {
+        "cyclomatic": 16,
+        "cognitive": 25,
+        "lines": 60
+      },
+      "core/io/edits.ts\u0000apply": {
+        "cyclomatic": 13,
+        "cognitive": 23,
+        "lines": 44
+      },
+      "core/io/edits.ts\u0000revert": {
+        "cyclomatic": 13,
+        "cognitive": 31,
+        "lines": 32
+      },
+      "core/io/fix.ts\u0000attempt": {
+        "cyclomatic": 11,
+        "cognitive": 13,
+        "lines": 24
+      },
+      "core/main.test.ts\u0000test(\"止めると、動いている仕事が止まり、戻したことになる（遅れて「直しました」にならな...\")": {
+        "cyclomatic": 13,
+        "cognitive": 29,
+        "lines": 43
+      },
+      "core/main.test.ts\u0000test(\"頼む → 直した → 戻す が、1バイトずつ届いても通る\")": {
+        "cyclomatic": 10,
+        "cognitive": 22,
+        "lines": 40
+      },
+      "core/main.test.ts\u0000withMirror": {
+        "cyclomatic": 13,
+        "cognitive": 22,
+        "lines": 55
+      },
+      "core/main.ts\u0000onPage": {
+        "cyclomatic": 13,
+        "cognitive": 15,
+        "lines": 36
+      },
+      "core/rules/commands.ts\u0000applyToFile": {
+        "cyclomatic": 43,
+        "cognitive": 79,
+        "lines": 110
+      },
+      "core/rules/commands.ts\u0000parseAll": {
+        "cyclomatic": 28,
+        "cognitive": 41,
+        "lines": 60
+      },
+      "core/rules/runs.ts\u0000step": {
+        "cyclomatic": 23,
+        "cognitive": 24,
+        "lines": 16
+      },
+      "core/rules/tags.ts\u0000<arrow>": {
+        "cyclomatic": 12,
+        "cognitive": 7,
+        "lines": 17
+      },
+      "mirror/evidence.mjs\u0000handler": {
+        "cyclomatic": 19,
+        "cognitive": 22,
+        "lines": 30
+      },
+      "mirror/read.mjs\u0000walk": {
+        "cyclomatic": 13,
+        "cognitive": 14,
+        "lines": 14
+      },
+      "samples/tournament/checks/rules.mjs\u0000Program:exit": {
+        "cyclomatic": 15,
+        "cognitive": 16,
+        "lines": 20
+      },
+      "src/data/copy.ts\u0000hear": {
+        "cyclomatic": 11,
+        "cognitive": 11,
+        "lines": 22
+      },
+      "src/data/world.test.ts\u0000<arrow>": {
+        "cyclomatic": 10,
+        "cognitive": 16,
+        "lines": 14
+      },
+      "src/data/world.test.ts\u0000world": {
+        "cyclomatic": 23,
+        "cognitive": 28,
+        "lines": 74
+      },
+      "src/ui/lib/markdown.ts\u0000<arrow>": {
+        "cyclomatic": 12,
+        "cognitive": 10,
+        "lines": 15
+      }
+    },
+    "runtime_coverage_findings": [],
+    "target_keys": [
+      "core/io/fix.ts:high impact",
+      "mirror/fixture/src/main.tsx:untested risk",
+      "src/app/rules.ts:high impact",
+      "mirror/read.mjs:high impact",
+      "core/io/disk.ts:high impact",
+      "src/data/copy.ts:high impact",
+      "src/data/point.ts:high impact",
+      "src/ui/lib/markdown.ts:untested risk",
+      "src/data/link.ts:high impact",
+      "checks/ui-rules.mjs:untested risk",
+      "core/rules/tags.ts:high impact",
+      "stage/plan.ts:high impact",
+      "checks/place-rules.mjs:untested risk",
+      "checks/mirror-commands.ts:untested risk",
+      "src/data/world.test.ts:untested risk",
+      "checks/parts-check.ts:untested risk",
+      "core/io/edits.ts:high impact",
+      "samples/tournament/checks/rules.mjs:untested risk",
+      "core/rules/commands.ts:complexity",
+      "core/io/edits.test.ts:untested risk",
+      "checks/gen-go.ts:untested risk"
+    ]
+  }
+}

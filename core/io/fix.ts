@@ -10,7 +10,7 @@ import { mergeLines } from "./merge";
 /** AIに見せる物。名札を付けたコードと、指した行の名札 */
 export type Shown = { file: string; code: string; view: string; name: string };
 /** 指した所のコードを読み、名札を付ける。読めなければ理由 */
-export function show(files: Files, file: string, line: number): Shown | string {
+function show(files: Files, file: string, line: number): Shown | string {
   const code = files.read(file);
   if (code === null) return `ファイルがない: ${file}`;
   const found = elements(code, file);
@@ -23,7 +23,7 @@ export function show(files: Files, file: string, line: number): Shown | string {
  * AIの返事（命令の文）を、見せた時のコードに当て、その変更を、書く瞬間の最新のコードに当て直して書く。
  * 直したら null、直せなければ理由（そのとき、コードは変わっていない）。
  */
-export function write(edits: Edits, id: string, shown: Shown, answer: string): string | null {
+function write(edits: Edits, id: string, shown: Shown, answer: string): string | null {
   const parsed = parse(answer);
   if (!parsed.ok) return parsed.why;
   const applied = apply(parsed.commands, { [shown.file]: shown.code }, (file, code) => elements(code, file));

@@ -553,6 +553,7 @@ cases.forEach((c, i) => {
 });
 
 test("全部の決まりに「止まる」と「通る」が1つ以上ある", () => {
+  expect(allRules.length).toBeGreaterThan(0);
   for (const r of allRules) {
     expect([r, cases.some((c) => c.rule === r && c.stops)]).toEqual([r, true]);
     expect([r, cases.some((c) => c.rule === r && !c.stops)]).toEqual([r, true]);
