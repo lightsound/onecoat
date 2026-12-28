@@ -70,7 +70,7 @@ GitHubが貸すMacが組み立てた `Onecoat.app` を取ってきて開く。�
 ### A. 開く1行
 取り方は、命令で（ブラウザで取ると、Macが開かせない。`docs/unverified.md` の P-1）。実行の番号は、AIがその時の新しい物に入れ替えて渡す（置いてあるのは90日）。
 ```sh
-rm -rf ~/Downloads/onecoat-app && gh run download 52218711624 -R lightsound/onecoat -n onecoat-mac-app -D ~/Downloads/onecoat-app && cd ~/Downloads/onecoat-app && ditto -x -k Onecoat.zip . && open Onecoat.app
+rm -rf ~/Downloads/onecoat-app && gh run download 52222221903 -R lightsound/onecoat -n onecoat-mac-app -D ~/Downloads/onecoat-app && cd ~/Downloads/onecoat-app && ditto -x -k Onecoat.zip . && open Onecoat.app
 ```
 - 開くと、見本アプリの3枚（大会の表、失敗の画面、見つからない画面）がキャンバスに映る。
 - 見本アプリの直せる写しは `~/Library/Application Support/Onecoat/sample/` にできる。試した直しは、開き直しても残る。最初からやり直すときは、このフォルダーを消す。
@@ -85,10 +85,10 @@ pkill -x Onecoat; sleep 2; open --env ONECOAT_AI=claude --stderr ~/Downloads/one
 - 頼むこと（5件の例）: 見出しを指して「文字を大きく」、ボタンを指して「角を丸く」、表を指して「行の間を広く」、札を指して「色を目立たせて」、何かを指して「余白を広く」。
 - かかった秒数と使った量は、記録（`~/Library/Application Support/Onecoat/store.db`）に残る。あとでAIが `bun checks/notes.ts そのファイル` で、1件ごとの表にする。うまく行かないときの手がかりは `~/Downloads/onecoat-app/onecoat.log` に出る。
 - Claude Codeが見つからない、ログインしていない、のときは、カードに「直していません」と理由が出る。ファイルは変わらない。
-- **確かめた所（2026-12-28）:** 包んだ本体を、同じ形の返事をする代役のClaude Codeにつないで、指した頼みでファイルが変わること、質問が返ると直さずに質問を見せること、APIキーを渡さないことを、手元（Linux）で見た。本物のClaude Codeは、まだ1回も動かしていない。この1行を窓ごと試すのも、まだ（GitHubのMacで代役を使って確かめる段を足している所）。
+- **確かめた所（2026-12-28）:** GitHubが貸すMacで、包んだアプリをこの1行と同じ開き方（`ONECOAT_AI=claude`）で開き、枠を指して頼んで、返事が画面のカードに出るまでを見た（PR 97）。Claude Codeの代わりに、決まった質問を返すだけの代役を `~/.local/bin` に置き、アプリが自分で見つけた。手元（Linux）では、代役の返事でファイルが変わること、APIキーを渡さないことも見た。**本物のClaude Codeは、まだ1回も動かしていない。持ち主のMacでも、まだ何も動かしていない。**
 
 ### 白かった訳と直し（2026-12-28）
-借り物のMacで、キャンバスの所が白かった。包んだアプリは、Macの決まりで暗号なしの通信を断られ、自分のMacの中で待つ見本アプリも断られていた。アプリの設定で、自分のMacの中（localhost）だけ許した（PR 92）。借り物のMacでは3枚とも映った。持ち主のMacではまだ開いていない。直しの入った最初の実行の番号は `52218711624`。
+借り物のMacで、キャンバスの所が白かった。包んだアプリは、Macの決まりで暗号なしの通信を断られ、自分のMacの中で待つ見本アプリも断られていた。アプリの設定で、自分のMacの中（localhost）だけ許した（PR 92）。借り物のMacでは3枚とも映った。持ち主のMacではまだ開いていない。直しの入った最初の実行の番号は `52218711624`。上の1行の番号（`52222221903`）は、そのあとの見た目の確かめの直し（PR 94）も入った物。
 
 ## まだこの手順に入っていない物
 - ダブルクリックで開ける形（アプリに包む）: 作った（下の「道具を入れずに、できたアプリを開く」）。
