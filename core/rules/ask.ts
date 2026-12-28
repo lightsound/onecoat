@@ -6,6 +6,16 @@ export type Seen = { file: string; view: string; name: string };
 export const SETTINGS = {
   fix: { model: "claude-opus-5-6", effort: "low", retry: "medium" },
 } as const;
+/** 考える量の段。下から上へ */
+const STEPS = ["low", "medium", "high"] as const;
+/**
+ * この頼みで使う、考える量。again は、検査で落ちて直させるとき。
+ * 頼みに「じっくり」とあれば、その1回だけ1段上げる（19番の「モデルの替え方」。「Codexで」は、Codexをつないでから）。
+ */
+export function effortOf(text: string, again: boolean): string {
+  const base = STEPS.indexOf(again ? SETTINGS.fix.retry : SETTINGS.fix.effort);
+  return STEPS[Math.min(base + (text.includes("じっくり") ? 1 : 0), STEPS.length - 1)] ?? SETTINGS.fix.effort;
+}
 /** 指示の版（19番の記録に残す。下の文を変えたら、上げる） */
 export const PROMPT_VERSION = "fix-3";
 const SYSTEM = `You edit UI code for a product built with SolidJS 2.0, TypeScript and Tailwind 4. A person pointed at one place on the screen and asked for a small change.
