@@ -47,7 +47,10 @@ jobs:
         run: |
           export PATH="${PWD}/node_modules/.bin:${PATH}"
           bun run checks/pack.ts --selftest
-          app="${PWD}/build/app/darwin-arm64/Onecoat.app"
+          # 組み立てたアプリを、リポジトリの外へ動かしてから開く。中に置いたままだと、アプリに入れ忘れた部品を、
+          # 上のフォルダー（リポジトリの部品置き場）から拾えてしまい、人のMacでだけ壊れる（2026-12-28に起きた）
+          rm -rf "${RUNNER_TEMP}/away" && mkdir -p "${RUNNER_TEMP}/away" && mv build/app/darwin-arm64/Onecoat.app "${RUNNER_TEMP}/away/Onecoat.app"
+          app="${RUNNER_TEMP}/away/Onecoat.app"
           out="${RUNNER_TEMP}/selftest.txt"
           # この道で起こしたアプリには、画面全体を撮る許可が無い。通しの確かめの「隠れ」は飛ばし（SELFTEST_NO_SCREEN）、下の段で外から撮って見る
           # open は、Finderのダブルクリックと同じ道でアプリを起こす。ただし open は自分のPATHを渡すので、Finderが渡すのと同じ短いPATHを名指しする
@@ -75,7 +78,7 @@ jobs:
           if [ -e "${HOME}/.local/bin/claude" ]; then echo "::error::Claude Codeがもう入っている。代役を置かずに止める"; exit 1; fi
           printf '%s\n' '#!/opt/homebrew/bin/bun' 'await Bun.stdin.text();' 'console.log(JSON.stringify({ type: "result", result: "ASK どんなふうに整えますか？", usage: { input_tokens: 1, output_tokens: 1 } }));' > "${HOME}/.local/bin/claude"
           chmod +x "${HOME}/.local/bin/claude"
-          app="build/app/darwin-arm64/Onecoat.app"
+          app="${RUNNER_TEMP}/away/Onecoat.app"
           out="${RUNNER_TEMP}/ai.txt"
           code=0
           open -W -n --env PATH=/usr/bin:/bin:/usr/sbin:/sbin --env ONECOAT_AI=claude --env "SELFTEST_AI_SAYS=AIからの質問: どんなふうに整えますか？" --env SELFTEST=1 --env SELFTEST_FRAMES=any --env SELFTEST_NO_SCREEN=1 --env "STORE=${RUNNER_TEMP}/ai.db" --stdout "${out}" --stderr "${out}" "${app}" || code=$?
@@ -145,7 +148,7 @@ jobs:
           child.stdin.end();
           setTimeout(() => process.exit(0), 2000);
           CRAWL
-          app="build/app/darwin-arm64/Onecoat.app"
+          app="${RUNNER_TEMP}/away/Onecoat.app"
           copy="${HOME}/Library/Application Support/Onecoat/sample/tournament"
           for first in /s/winter /s/broken; do
             PATH=/opt/homebrew/bin:/usr/bin:/bin node "${RUNNER_TEMP}/crawl.mjs" "${app}/Contents/Resources/mirror/host.mjs" "${copy}" "${RUNNER_TEMP}/crawl-cache" "${first}" 2>&1 | grep -E '^(だめ|取ったファイル|例:|Error|.*起き)' | cut -c1-900 | while IFS= read -r line; do echo "::notice title=crawl ${first}::${line}"; done || true
@@ -156,7 +159,10 @@ jobs:
           export PATH="${PWD}/node_modules/.bin:${PATH}"
           rm -rf "${HOME}/Library/Application Support/Onecoat"
           bun run checks/pack.ts
-          app="${PWD}/build/app/darwin-arm64/Onecoat.app"
+          # 組み立てたアプリを、リポジトリの外へ動かしてから開く。中に置いたままだと、アプリに入れ忘れた部品を、
+          # 上のフォルダー（リポジトリの部品置き場）から拾えてしまい、人のMacでだけ壊れる（2026-12-28に起きた）
+          rm -rf "${RUNNER_TEMP}/away" && mkdir -p "${RUNNER_TEMP}/away" && mv build/app/darwin-arm64/Onecoat.app "${RUNNER_TEMP}/away/Onecoat.app"
+          app="${RUNNER_TEMP}/away/Onecoat.app"
           ditto -c -k --keepParent "${app}" "${RUNNER_TEMP}/Onecoat.zip"
           echo "::notice title=size::アプリ $(du -sh "${app}" | cut -f1) / zip $(du -sh "${RUNNER_TEMP}/Onecoat.zip" | cut -f1) / 本体 $(du -sh "${app}/Contents/Resources/core" | cut -f1) / 部品 $(du -sh "${app}/Contents/Resources/node_modules" | cut -f1)"
           echo "::notice title=sign::$(codesign -dv --verbose=2 "${app}" 2>&1 | grep -E '^(Signature|TeamIdentifier|flags|CodeDirectory)' | tr '\n' ' ')"
@@ -172,7 +178,7 @@ jobs:
           if-no-files-found: error
       - name: 人に渡す形を開いて、窓の絵を撮る
         run: |
-          app="${PWD}/build/app/darwin-arm64/Onecoat.app"
+          app="${RUNNER_TEMP}/away/Onecoat.app"
           shot() {
             screencapture -x "${RUNNER_TEMP}/$1.png" || return 0
             sips -Z 1100 -s format jpeg -s formatOptions 45 "${RUNNER_TEMP}/$1.png" --out "${RUNNER_TEMP}/$1.jpg" >/dev/null
