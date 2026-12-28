@@ -2,7 +2,9 @@
 # 見ること（docs/unverified.md の P-1、M-3）: 包んだ本体が起きるか、Finderから開いても道具（node、git など）が見つかるか、
 # 見本アプリが映って「頼む、戻す」が通るか、署名なしの物を「ネットから取った物」としてMacがどう扱うか。
 # 結果は、この実行の「notice」に1行ずつ出る。窓の絵は、小さくして記録の中に文字で出す（=== shot 名前 === の間）。
-# 借り物のMacなので、持ち主のMacと同じとは限らない。よその部品（actions/…）は使わない。鍵も使わない。何も公開しない。
+# 借り物のMacなので、持ち主のMacと同じとは限らない。鍵は使わない。リリースとしては公開しない。
+# 組み立てたアプリは、この実行の「成果物」として90日置く（持ち主の決定、2026-12-28）。取れるのは、GitHubにログインした人。
+# そのために、GitHub自身の部品 actions/upload-artifact を1つだけ使う（版は、中身の指紋で固定。v7.0.2）。ほかの、よその部品は使わない。
 name: mac-app
 on:
   pull_request:
@@ -76,6 +78,14 @@ jobs:
           echo "::notice title=sign::$(codesign -dv --verbose=2 "${app}" 2>&1 | grep -E '^(Signature|TeamIdentifier|flags|CodeDirectory)' | tr '\n' ' ')"
           echo "::notice title=sign-verify::$(codesign --verify --deep --strict --verbose=1 "${app}" 2>&1 | tail -2 | tr '\n' ' ')"
           echo "::notice title=gatekeeper::$(spctl --assess --type execute -vv "${app}" 2>&1 | tr '\n' ' ')"
+      - name: 組み立てたアプリを、成果物として置く
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: onecoat-mac-app
+          path: ${{ runner.temp }}/Onecoat.zip
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error
       - name: 人に渡す形を開いて、窓の絵を撮る
         run: |
           app="${PWD}/build/app/darwin-arm64/Onecoat.app"
