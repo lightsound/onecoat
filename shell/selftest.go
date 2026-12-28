@@ -90,6 +90,13 @@ func selftest(w *mygo.Window, loaded <-chan struct{}, stop, check *mygo.Window) 
 			fmt.Println(frameClues(w))
 			os.Exit(1)
 		}
+		// SELFTEST_AI_SAYS=文: 1枚目の枠のどこかを指して頼み、返事にその文が出るかを見る（AIへのつなぎを、窓ごと確かめる。代役のAIに決まった返事をさせて使う）
+		if want := os.Getenv("SELFTEST_AI_SAYS"); want != "" {
+			if why := aiSays(w, want); why != "" {
+				fmt.Println("通しでだめ:", why)
+				os.Exit(1)
+			}
+		}
 	}
 	// 確かめ用アプリ（mirror/fixture）を映しているときは、枠が並び、その中でアプリが動き、相手の画面（緑）が出ているかも見る
 	if os.Getenv("SELFTEST_FRAMES") == "fixture" {
@@ -240,6 +247,28 @@ await new Promise(r=>setTimeout(r,1000));removeEventListener("message",on);retur
 		}
 	}
 	return n, answered
+}
+
+// aiSays は、どのアプリを映していても使える段。1枚目の枠のどこかを押して指し、頼み、返事に want の文が出るのを待つ。
+// 直ったかどうかは見ない（返事だけを見る）。頼みの文は、にせのAIには直せない形にしてある。
+func aiSays(w *mygo.Window, want string) string {
+	const ask = "ここの見た目を整えて"
+	// 相手のリポジトリのファイルは、どれも src/ から始まる道で指される
+	pointed, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(pointScan, "src/"))
+	if err != nil || !strings.Contains(pointed, "src/") {
+		return fmt.Sprint("AI: 指せない ", pointed, err)
+	}
+	if v, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(pointAsk, ask)); err != nil || v != "ok" {
+		return fmt.Sprint("AI: 頼めない ", v, err)
+	}
+	// 返事にその文が出るまで、60秒まで待つ（AIを起こすのに時間がかかる。途中のカードには、まだ返事が無い）
+	said, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(`const find=()=>[...document.querySelectorAll("article")].find(a=>a.innerText.includes(%q))?.innerText||"頼みが見えない";
+for(let i=0;i<1200&&!find().includes(%q);i++)await new Promise(r=>setTimeout(r,50));return find();`, ask, want))
+	if err != nil || !strings.Contains(said, want) {
+		return fmt.Sprint("AI: 60秒待っても、返事に「", want, "」が出ない: ", said, " ", err)
+	}
+	fmt.Printf("AI: 指して（%s）頼むと、返事に「%s」が出た\n", pointed, want)
+	return ""
 }
 
 // frameClues は、枠が出ないときの手がかり（1枚目の住所と、そこへ外枠から取りに行った結果）。
