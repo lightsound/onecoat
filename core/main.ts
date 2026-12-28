@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { answer } from "./io/ai";
 import { targetCheck } from "./io/check";
-import { screenLook, type Seen } from "./io/look";
+import { screenLook, type Looked } from "./io/look";
 import { diskFiles, tmpPlace } from "./io/disk";
 import { Edits } from "./io/edits";
 import * as Fix from "./io/fix";
@@ -62,16 +62,16 @@ const main = Effect.gen(function* () {
   // 確かめ用の窓（あれば、その画面の番号）と、答えを待っている頼み
   let checker: number | null = null;
   let looks = 0;
-  const waiting = new Map<number, (seen: Seen | null) => void>();
+  const waiting = new Map<number, (seen: Looked | null) => void>();
   /** 確かめ用の窓に、画面を開いて調べてもらう。窓が無い、決めた秒数答えない、窓が「調べられない」と言う、なら null */
   const look = screenLook((path, seconds, want) =>
-    Effect.promise<Seen | null>(
+    Effect.promise<Looked | null>(
       (signal) =>
         new Promise((done) => {
           const to = checker;
           if (to === null) return done(null);
           const n = ++looks;
-          const end = (bad: Seen | null) => {
+          const end = (bad: Looked | null) => {
             waiting.delete(n);
             clearTimeout(late);
             done(bad);

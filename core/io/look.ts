@@ -7,14 +7,14 @@ export type Bad = { readonly revert: boolean; readonly why: string };
 /** 調べる前に、枠が名乗るべき指紋（このファイルが、このコードで動いている） */
 export type Want = { readonly file: string; readonly print: string };
 /** 窓の答え。files は、その画面が使っているファイル（枠が名乗った指紋の名前） */
-export type Seen = { readonly bad: readonly Bad[]; readonly files: readonly string[] };
+export type Looked = { readonly bad: readonly Bad[]; readonly files: readonly string[] };
 /** ほかの画面は、並びの先頭からこの数まで見る（確かめ用の窓で同時に開く枚数を、増やしすぎない）。それより後ろの画面は、まだ見ない */
 const OTHERS = 3;
 const near = (path: string, others: readonly string[]) => others.filter((o) => o !== path).slice(0, OTHERS);
 /** ask は、画面を開いて調べてもらう役。調べられなければ null（確かめ用の窓が無い、時間切れ、新しいコードが映らない） */
-export function screenLook(ask: (path: string, seconds: number, want?: Want) => Effect.Effect<Seen | null>) {
+export function screenLook(ask: (path: string, seconds: number, want?: Want) => Effect.Effect<Looked | null>) {
   const base = new Map<string, { readonly had: ReadonlySet<string>; readonly files: ReadonlySet<string> }>();
-  const keep = (path: string, seen: Seen) => base.set(path, { had: new Set(seen.bad.map((b) => b.why)), files: new Set(seen.files) });
+  const keep = (path: string, seen: Looked) => base.set(path, { had: new Set(seen.bad.map((b) => b.why)), files: new Set(seen.files) });
   /** 1枚を調べ、増えた問題を返す。調べられなければ "cannot" */
   const one = (path: string, want: Want) =>
     Effect.gen(function* () {
