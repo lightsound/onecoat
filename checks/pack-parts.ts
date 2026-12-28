@@ -1,9 +1,10 @@
 // アプリに包むときに、入れてある部品（node_modules）から、要る物だけを選んで写す。
-// 選び方: 名前を挙げた部品と、その部品が要ると書いている部品（dependencies と optionalDependencies）を、たどれるだけたどる。
+// 選び方: 名前を挙げた部品と、その部品が要ると書いている部品（dependencies、optionalDependencies、peerDependencies）を、たどれるだけたどる。
+// peerDependencies（使う側が一緒に入れておく約束の部品）を落とすと、アプリの中で「部品が見つからない」になる（@ui-sdk/solid が要る @ui-sdk/core）。
 // 新しく取りに行かない。もう入れてある、版を固定した物だけを写す（20番）。
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
-type Needs = { dependencies?: Record<string, string>; optionalDependencies?: Record<string, string> };
+type Needs = { dependencies?: Record<string, string>; optionalDependencies?: Record<string, string>; peerDependencies?: Record<string, string> };
 /** from から上へ、node_modules の中の name を探す（Nodeと同じ探し方）。top より上は見ない */
 function locate(top: string, from: string, name: string): string | null {
   for (let dir = from; ; dir = dirname(dir)) {
@@ -25,8 +26,8 @@ export function partsFor(top: string, names: readonly string[]): string[] {
     if (seen.has(at)) continue;
     seen.add(at);
     const needs = JSON.parse(readFileSync(join(at, "package.json"), "utf8")) as Needs;
-    for (const name of Object.keys({ ...needs.dependencies, ...needs.optionalDependencies })) {
-      // 書いてあっても入っていない物は、ほかのOS用の部品。飛ばす
+    for (const name of Object.keys({ ...needs.dependencies, ...needs.optionalDependencies, ...needs.peerDependencies })) {
+      // 書いてあっても入っていない物は、ほかのOS用の部品か、入れなくてもよい約束の部品。飛ばす
       const found = locate(root, at, name);
       if (found) todo.push(found);
     }
