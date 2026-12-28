@@ -178,6 +178,30 @@ test("指した所を頼むと、コードのその所だけが変わり、戻�
   expect(r.code).toBe(CARD.replace("部屋", "部屋の名前"));
   expect(r.left).toEqual([]);
 }, 10_000);
+/** 作業机のふりをして、指した所を直してもらう。書かれたら、「of 枚のうち ok 枚に映った」と答える。返すのは、最後の返事の文 */
+async function askAsDesk(of: number, ok: number) {
+  const { readFileSync } = await import("node:fs");
+  const { createHash } = await import("node:crypto");
+  let step = 0;
+  const r = await withMirror(CARD, async (say, file, state) => {
+    if (step === 0) {
+      step = 1;
+      await say({ t: "desk" });
+      await say({ t: "ask", id: "a", text: "「rounded-sm」を「rounded-lg」に", at: { file: "src/Card.tsx", line: 8 } });
+    } else if (step === 1 && state("a") === "checking") {
+      step = 2;
+      const print = createHash("sha1").update(readFileSync(file, "utf8")).digest("hex").slice(0, 16);
+      await say({ t: "shown", file: "src/Card.tsx", print, of, ok });
+    } else if (state("a") === "done") return true;
+    return false;
+  });
+  expect(r.code).toBe(CARD.replace("rounded-sm", "rounded-lg"));
+  return r.said.get("a") ?? "";
+}
+test("作業机が、全部の枠に映ったと答えたら、返事に何も添えない。映っていない枠があれば、枚数を添える", async () => {
+  expect(await askAsDesk(3, 3)).not.toContain("映していない");
+  expect(await askAsDesk(3, 1)).toContain("まだ新しいコードを映していない枠が、3枚のうち2枚あります。");
+}, 20_000);
 test("当てられない頼みは「直していない」になり、コードは変わらない", async () => {
   let asked = false;
   const r = await withMirror(CARD, async (say, _file, state) => {

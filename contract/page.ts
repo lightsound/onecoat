@@ -32,6 +32,10 @@ export const Up = S.Union([
     files: S.optional(S.Array(S.String)),
   }),
   S.Struct({ t: S.Literal("undo"), id: S.String }),
+  // 作業机（キャンバスのある画面）が名乗る。本体は、書いたコードが枠に映ったかを、ここに聞く（15番）
+  S.Struct({ t: S.Literal("desk") }),
+  // 本体が知らせた指紋（code）への答え。出している枠 of 枚のうち、ok 枚が、そのコードで動いている（そのファイルを使っていない枠も ok に数える）
+  S.Struct({ t: S.Literal("shown"), file: S.String, print: S.String, of: S.Int, ok: S.Int }),
 ]);
 export const Down = S.Union([
   S.Struct({ t: S.Literal("rows"), from: S.Int, to: S.Int, runs: S.Array(Run) }),

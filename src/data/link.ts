@@ -17,6 +17,7 @@ const lookTell = (next: readonly Look[]) => {
   for (const tell of lookSeen) tell(next);
 };
 let checker = false;
+let desk = false;
 const post = (m: Up) => {
   if (page) void Core.up(page, JSON.stringify(m));
 };
@@ -42,6 +43,7 @@ function hear(line: string) {
     copy.join();
     // 確かめ用の窓は、つなぐたびに名乗り直す（本体が起こし直されても、また頼んでもらえるように）
     if (checker) post({ t: "checker" });
+    if (desk) post({ t: "desk" });
   };
   join();
   setInterval(join, 1000);
@@ -57,14 +59,22 @@ export const readRuns = () =>
     (r) => r,
   );
 /** ツールがファイルを書くたびに、そのファイルの今の指紋が届く */
-export const readCode = () =>
-  stream<Fresh, Fresh>(
+export const readCode = () => {
+  // 作業机として名乗る。本体は、書いたコードが枠に映ったかを、ここに聞く
+  desk = true;
+  post({ t: "desk" });
+  return stream<Fresh, Fresh>(
     (tell) => {
       codeSeen.add(tell);
       return () => codeSeen.delete(tell);
     },
     (f) => f,
   );
+};
+/** 本体が知らせた指紋が、出している枠の何枚に映ったかを、本体へ返す */
+export const writeShown = (fresh: { file: string; print: string }, of: number, ok: number) => {
+  post({ t: "shown", file: fresh.file, print: fresh.print, of, ok });
+};
 /** この画面枠を、確かめ用の窓として名乗る。本体からの「調べて」が届くようになる。返すのは、まだ答えていない「調べて」の一覧 */
 export const readLooks = () => {
   checker = true;

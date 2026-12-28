@@ -205,11 +205,6 @@
           "count": 1
         }
       },
-      "core/main.ts\u0000onPage": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
       "core/rules/commands.ts\u0000applyToFile": {
         "complexity_critical": {
           "count": 1
@@ -439,11 +434,6 @@
         "cyclomatic": 13,
         "cognitive": 22,
         "lines": 55
-      },
-      "core/main.ts\u0000onPage": {
-        "cyclomatic": 11,
-        "cognitive": 8,
-        "lines": 21
       },
       "core/rules/commands.ts\u0000applyToFile": {
         "cyclomatic": 43,

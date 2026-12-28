@@ -11,6 +11,8 @@ export type Mirrored = {
   onReady?: (name: string) => void;
   /** ツールが書いたファイルの、今の指紋。届くたびに全部の枠へ伝え、古いコードのままの枠は自分で開き直す（15番） */
   fresh?: { file: string; print: string } | null;
+  /** 今の指紋を、出している枠へ伝えた。frames は、その枠の中の窓（映ったかを確かめるために使う） */
+  onFresh?: (frames: Window[], fresh: { file: string; print: string }) => void;
   /** 枠の上を押した。frame は、その枠の中の窓。x と y は、枠の中の場所。枠の無い所を押したら null */
   onPoint?: (hit: { id: string; frame: Window; x: number; y: number } | null) => void;
 };
@@ -69,7 +71,10 @@ export function Stage(props: { label: string; cells: readonly Cell[]; failed: st
   createEffect(
     () => props.fresh,
     (fresh) => {
-      if (fresh) for (const el of frames.values()) el.contentWindow?.postMessage({ t: "code", file: fresh.file, print: fresh.print }, "*");
+      if (!fresh) return;
+      const told = [...frames.values()].flatMap((el) => (el.contentWindow ? [el.contentWindow] : []));
+      for (const w of told) w.postMessage({ t: "code", file: fresh.file, print: fresh.print }, "*");
+      props.onFresh?.(told, fresh);
     },
   );
   // 並べる画面が替わったら、描き直す（映すアプリが起きると、枚数が変わる）
