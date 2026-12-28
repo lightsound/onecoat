@@ -55,8 +55,19 @@ DIST=$PWD/dist CORE=$PWD/build/core.js MIRROR=$PWD/samples/tournament MIRROR_HOS
 - 先に、ターミナルで `claude` を開いて、サブスクのアカウントでログインしてあること（ログインは本人がする）。
 - 段階3（1か所を直す）を始める前に要る。段階1と2の試しとは別の日でもよい。
 
+## 道具を入れずに、できたアプリを開く（2026-12-28。上の1から4の代わりになる、いちばん手のかからない形）
+GitHubが貸すMacが組み立てた `Onecoat.app` を取ってきて開く。持ち主のMacに要るのは、もう入っている `gh`（GitHubにログイン済み）と Node だけ。Go などは入れない。
+- 取り方は、命令で（ブラウザで取ると、Macが開かせない。`docs/unverified.md` の P-1）。AIが、その時の実行の番号を入れた1行を渡す。形は次のとおり。
+```sh
+rm -rf ~/Downloads/onecoat-app && gh run download 実行の番号 -R lightsound/onecoat -n onecoat-mac-app -D ~/Downloads/onecoat-app && cd ~/Downloads/onecoat-app && ditto -x -k Onecoat.zip . && open Onecoat.app
+```
+- 開くと、見本アプリの3枚（大会の表、失敗の画面、見つからない画面）がキャンバスに映る。触る所は、上の「4. 持ち主が触る所」の表と同じ。
+- 見本アプリの直せる写しは `~/Library/Application Support/Onecoat/sample/` にできる。試した直しは、開き直しても残る。最初からやり直すときは、このフォルダーを消す。
+- AIは今は、にせのAI（決まった返事）。本物のClaude Codeで試すときは、別に聞く（サブスクの枠を使う）。
+- **まだ渡していない（2026-12-28）:** 借り物のMacの画面の絵で、キャンバスの所が白い。原因が分かってから渡す。
+
 ## まだこの手順に入っていない物
-- ダブルクリックで開ける形（アプリに包む）: まだ作っていない。作ったら、この手順に「Finderから開く」を足す。
+- ダブルクリックで開ける形（アプリに包む）: 作った（下の「道具を入れずに、できたアプリを開く」）。
 - cobracketをMacで映す: cobracketの置き場所を聞いてから（ファイルは変えない。外への通信は止める）。
 - スリープから戻ったあと（S-4）、24枚並べたときの滑らかさとメモリ（C-1）: 試し方を作ってから足す。
 - 本物のGitHubでの、mainへの条件つきのpush（G-2、G-3）: AIには止めてある命令。持ち主が動かすか、段階7で。
