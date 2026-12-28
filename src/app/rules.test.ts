@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Run } from "../../contract/page";
-import { frameUrl, running, toAsk, toCells } from "./rules";
+import { frameUrl, otherPaths, running, toAsk, toCells } from "./rules";
 test("同じ記録からは、同じ物を返す（画面が行を作り直さない）", () => {
   const run: Run = { id: "x", asked: "a", state: "done", said: "s", screens: [] };
   expect(toAsk(run)).toBe(toAsk(run));
@@ -35,4 +35,13 @@ test("動いている仕事は、考え中と確認中だけ", () => {
   const run = (id: string, state: Run["state"]): Run => ({ id, asked: "a", state, said: "", screens: [] });
   expect(running([run("a", "thinking"), run("b", "done"), run("c", "checking"), run("d", "undone"), run("e", "failed")])).toEqual(["a", "c"]);
   expect(running([])).toEqual([]);
+});
+test("ほかの画面の道は、指した画面を除き、同じ道を1つにして、8つまで", () => {
+  expect(otherPaths([{ path: "/a" }, { path: "/b" }, { path: "/b" }, { path: "/c" }], "/b")).toEqual(["/a", "/c"]);
+  expect(
+    otherPaths(
+      Array.from({ length: 20 }, (_, i) => ({ path: `/${i}` })),
+      "/0",
+    ),
+  ).toHaveLength(8);
 });

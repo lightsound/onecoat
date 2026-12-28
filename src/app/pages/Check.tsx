@@ -1,22 +1,19 @@
-import { createMemo, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import { readLooks, writeLooked } from "../../data/link";
 import { writeLook } from "../../data/look";
 import { readMirror } from "../../data/mirror";
 import { Frame } from "../../ui/parts/Frame";
 import { frameUrl } from "../rules";
-/** 確かめ用の窓（人には見せない）。本体に頼まれた画面を、元の大きさの枠で開き直し、見た目を調べて、結果を返す（11番） */
+/** 確かめ用の窓（人には見せない）。本体に頼まれた画面を、元の大きさの枠で開き直し、見た目を調べて、結果を返す（11番）。何枚か頼まれたら、同じ場所に重ねて同時に開く */
 export default function Check() {
   const mirror = createMemo(() => readMirror(), { loadingValue: null });
-  const job = createMemo(() => readLooks(), { loadingValue: null });
-  // 頼まれるたびに、枠を作り直す（前の画面の状態を引きずらない）
-  const src = createMemo(() => {
-    const now = job();
-    return now ? { n: now.n, want: now.want, url: frameUrl(mirror(), "check", now.path) } : null;
-  });
+  const jobs = createMemo(() => readLooks(), { loadingValue: [] });
   return (
-    <Show when={src()} keyed>
-      {(now) => (
-        <Show when={now.url} keyed>
+    // 頼まれるたびに、枠を作り直す（前の画面の状態を引きずらない）
+    <For each={jobs()} keyed={(j) => j.n}>
+      {(job) => (
+        // 枠ごとに別の名前（別の住所）にして、1枚が固まってもほかを巻き込まないようにする
+        <Show when={frameUrl(mirror(), `check${job().n}`, job().path)} keyed>
           {(url) => (
             <Frame
               src={url}
@@ -27,12 +24,13 @@ export default function Check() {
               w={1200}
               h={800}
               ref={(el) => {
-                void writeLook(() => el.contentWindow, now.n, now.want).then((bad) => writeLooked(now.n, bad));
+                const now = job();
+                void writeLook(() => el.contentWindow, now.n, now.want).then((seen) => writeLooked(now.n, seen));
               }}
             />
           )}
         </Show>
       )}
-    </Show>
+    </For>
   );
 }
