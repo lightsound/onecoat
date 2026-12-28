@@ -37,7 +37,8 @@ function write(edits: Edits, id: string, shown: Shown, answer: string): string |
 }
 /** 確かめで見つかった問題。revert なら、戻してAIに直させる物（壊れる、型が合わない、決まり破り）。そうでなければ、戻さずに見せる物（崩れなど）。Q17の答え */
 export type Problem = { revert: boolean; why: string };
-export type Answer = { said: string; screens: readonly string[]; commands: string };
+/** stop があれば、直さずに終わる理由（AIからの質問など。直させ直しはしない） */
+export type Answer = { said: string; screens: readonly string[]; commands: string; stop?: string };
 export type Outcome = { is: "done"; said: string; screens: readonly string[]; noticed: string | null } | { is: "failed"; why: string };
 /** 直しの番号。1回目は頼みの番号そのまま。直させた2回目は、別の番号にする（同じ番号の直しは、1回しか始められないため） */
 export const editIds = (id: string): readonly [string, string] => [id, `${id}#2`];
@@ -65,6 +66,10 @@ export const attempt = <E, R>(
       if (typeof shown === "string") return { is: "failed", why: shown };
       if (!the.edits.begin(editId, [shown.file])) return { is: "failed", why: "同じ頼みが、もう動いていた" };
       const answer = yield* the.ai(text, shown, problem);
+      if (answer.stop !== undefined) {
+        the.edits.cancel(editId);
+        return { is: "failed", why: answer.stop };
+      }
       // ここから書き終わるまでは待たない（途中で止められない）
       const why = write(the.edits, editId, shown, answer.commands);
       if (why !== null) {

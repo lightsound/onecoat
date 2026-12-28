@@ -93,6 +93,8 @@ test("止めると、動いている仕事が止まり、戻したことにな�
 async function withMirror(
   code: string | null,
   script: (say: (m: unknown) => Promise<void>, file: string, state: (id: string) => string | undefined) => Promise<boolean>,
+  // 本体を起こす前の用意。作業用のフォルダーを受け取り、本体に足して渡す環境の値を返す
+  setup: (dir: string) => Record<string, string> = () => ({}),
 ) {
   const { cpSync, symlinkSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
@@ -109,7 +111,12 @@ async function withMirror(
     stdin: "pipe",
     stdout: "pipe",
     stderr: "inherit",
-    env: { ...process.env, MIRROR: join(dir, "app"), ONECOAT_TMP: join(dir, "tmp") },
+    env: {
+      ...process.env,
+      MIRROR: join(dir, "app"),
+      ONECOAT_TMP: join(dir, "tmp"),
+      ...setup(dir),
+    },
   });
   const say = async (m: unknown) => {
     p.stdin.write(JSON.stringify({ t: "page", page: 1, body: JSON.stringify(m) }) + "\n");
@@ -202,6 +209,42 @@ test("作業机が、全部の枠に映ったと答えたら、返事に何も�
   expect(await askAsDesk(3, 3)).not.toContain("映していない");
   expect(await askAsDesk(3, 1)).toContain("まだ新しいコードを映していない枠が、3枚のうち2枚あります。");
 }, 20_000);
+/** にせのClaude Codeの中身。頼みを読み捨て、決まった返事を、本物と同じ1行ずつのJSONで出す */
+const claudeSays = (reply: string) =>
+  `await Bun.stdin.text();\nconsole.log(JSON.stringify({ type: "result", result: ${JSON.stringify(reply)}, usage: { input_tokens: 1, output_tokens: 1 } }));`;
+/** 指した所を、にせのClaude Codeに直してもらい、終わったときの状態、返事、コードを返す */
+async function askClaudeOnce(fakeClaude: string) {
+  const { writeFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  let asked = false;
+  const r = await withMirror(
+    CARD,
+    async (say, _file, state) => {
+      if (!asked) {
+        asked = true;
+        await say({ t: "ask", id: "a", text: "角を丸く", at: { file: "src/Card.tsx", line: 8 } });
+      }
+      return state("a") === "done" || state("a") === "failed";
+    },
+    // にせのClaude Codeを置き、本体を ONECOAT_AI=claude で起こして、これを Claude Code として動かさせる
+    (dir) => {
+      writeFileSync(join(dir, "claude"), `#!/usr/bin/env bun\n${fakeClaude}\n`, { mode: 0o755 });
+      return { ONECOAT_AI: "claude", ONECOAT_CLAUDE: join(dir, "claude") };
+    },
+  );
+  return { state: r.states.get("a"), said: r.said.get("a") ?? "", code: r.code };
+}
+test("Claude Codeにつなぐ形: 返ってきた短い命令でコードが変わる。質問が返ったら、直さずに質問を見せる。動かなければ、理由を見せる", async () => {
+  const done = await askClaudeOnce(claudeSays("FILE src/Card.tsx\nSET button8 `rounded-sm` => `rounded-lg`"));
+  expect(done.state).toBe("done");
+  expect(done.code).toBe(CARD.replace("rounded-sm", "rounded-lg"));
+  const asks = await askClaudeOnce(claudeSays("ASK どのくらい丸くしますか？"));
+  expect(asks).toEqual({ state: "failed", said: "直していません。AIからの質問: どのくらい丸くしますか？", code: CARD });
+  const broken = await askClaudeOnce(`console.error("Please run /login"); process.exit(1);`);
+  expect(broken.state).toBe("failed");
+  expect(broken.said).toContain("Claude Codeにログインしていません");
+  expect(broken.code).toBe(CARD);
+}, 30_000);
 test("当てられない頼みは「直していない」になり、コードは変わらない", async () => {
   let asked = false;
   const r = await withMirror(CARD, async (say, _file, state) => {

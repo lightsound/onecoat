@@ -30,7 +30,8 @@ function openEdits() {
   // 一時ファイルは、Onecoatの自分の置き場（記録のファイルの隣）。相手のリポジトリが別のディスクのときだけ、その隣の隠しフォルダー（Q29の答え）
   const own = process.env["ONECOAT_TMP"] ?? (storeFile === ":memory:" ? mkdtempSync(join(tmpdir(), "onecoat-tmp-")) : join(dirname(storeFile), "tmp"));
   const files = diskFiles(mirror, tmpPlace(own, mirror));
-  return { files, edits: new Edits(new Database(storeFile), files, mergeLines), check: targetCheck(mirror) };
+  // aiDir は、Claude Codeを動かす空のフォルダー（一時ファイルの置き場の隣。片づけの対象と混ざらないように、中には置かない）
+  return { files, edits: new Edits(new Database(storeFile), files, mergeLines), check: targetCheck(mirror), aiDir: join(dirname(own), "claude-cwd") };
 }
 const main = Effect.gen(function* () {
   // 起こすと、まず片づける。途中だった直しは、ここで元に戻る（15番）
@@ -147,7 +148,7 @@ const main = Effect.gen(function* () {
           ai: (asked, shown, problem) =>
             Effect.all(
               [
-                answer(asked, shown, problem),
+                answer(asked, shown, problem, fix.aiDir),
                 problem === null ? fix.check.before : Effect.void,
                 problem === null && at.path ? look.before(at.path, at.others) : Effect.void,
                 // 直させるときは、戻してから書き直すまでに少し間を空ける。同じファイルを続けて2回変えると、相手のViteの見張りが2回目を見落とし、古い画面を配り続ける（2026-12-27、Linuxで見た）
