@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { NOTHING } from "./around";
 import { fixPrompt, readReply } from "./ask";
 import { parse } from "./commands";
 const seen = { file: "src/Card.tsx", view: 'button8|      <button class="rounded-sm">入る</button>', name: "button8" };
@@ -17,4 +18,19 @@ test("返事は、質問なら質問として、そうでなければ命令と�
   const read = readReply("```\nFILE src/Card.tsx\nSET button8 `rounded-sm` => `rounded-lg`\n```\n");
   expect(read).toEqual({ commands: "FILE src/Card.tsx\nSET button8 `rounded-sm` => `rounded-lg`" });
   expect("commands" in read && parse(read.commands).ok).toBe(true);
+});
+test("見たいファイルの名指しは、道の並びとして読む", () => {
+  expect(readReply("NEED src/theme.css\nNEED src/parts/Button.tsx")).toEqual({ need: ["src/theme.css", "src/parts/Button.tsx"] });
+});
+test("名指しされた物を見せたあとの頼みの文には、その中身と、もう名指しできないことが入る", () => {
+  const first = fixPrompt("角を丸く", seen, null);
+  expect(first.prompt).not.toContain("NEED again");
+  const wanted = [
+    { file: "src/theme.css", code: ":root { --radius: 4px; }" },
+    { file: ".env", code: null },
+  ];
+  const second = fixPrompt("角を丸く", seen, null, { ...NOTHING, wanted }).prompt;
+  expect(second).toContain("--- src/theme.css (you asked for it; for context only, do not edit it)\n:root { --radius: 4px; }");
+  expect(second).toContain("--- .env (you asked for it, but it cannot be shown)");
+  expect(second).toContain("Do not reply with NEED again");
 });

@@ -256,8 +256,36 @@ test("Claude Codeには、指した部品を使っている画面、その仕様
   expect(prompt).toContain("--- src/Home.tsx (uses the file above");
   expect(prompt).toContain("- 部屋のカードが出る");
   expect(prompt).toContain("Request: 角を丸く");
-  expect(done.notes[0]?.note).toMatchObject({ is: "ai", ai: "claude", prompt: "fix-2", shown: ["src/Card.tsx", "src/Home.tsx", "src/Home.md"] });
+  expect(done.notes[0]?.note).toMatchObject({ is: "ai", ai: "claude", prompt: "fix-3", shown: ["src/Card.tsx", "src/Home.tsx", "src/Home.md"] });
 }, 30_000);
+test("Claude Codeが見たいファイルを名指ししたら、1回だけ足して頼み直す。2回名指ししたら、直さずに止める（19番）", async () => {
+  const { writeFileSync, readFileSync, mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const kept = mkdtempSync(join(tmpdir(), "onecoat-need-"));
+  // にせのClaude Codeは、頼みの文を順に残す。1回目は名指し、2回目は then の返事
+  const needsThen = (then: string) =>
+    `import { existsSync } from "node:fs";\nconst again = existsSync(${JSON.stringify(join(kept, "1.txt"))});\nawait Bun.write(again ? ${JSON.stringify(join(kept, "2.txt"))} : ${JSON.stringify(join(kept, "1.txt"))}, await Bun.stdin.text());\nconsole.log(JSON.stringify({ type: "result", result: again ? ${JSON.stringify(then)} : "NEED src/theme.css\\nNEED .env", usage: { input_tokens: 10, output_tokens: 2 } }));`;
+  const place = (dir: string) => {
+    writeFileSync(join(dir, "app/src/theme.css"), ":root { --radius: 4px; }");
+    writeFileSync(join(dir, "app/.env"), "KEY=never-shown");
+  };
+  const done = await askClaudeOnce(needsThen("FILE src/Card.tsx\nSET button8 `rounded-sm` => `rounded-lg`"), place);
+  expect(done.state).toBe("done");
+  expect(done.code).toBe(CARD.replace("rounded-sm", "rounded-lg"));
+  expect(readFileSync(join(kept, "1.txt"), "utf8")).not.toContain("--radius");
+  const second = readFileSync(join(kept, "2.txt"), "utf8");
+  expect(second).toContain("--- src/theme.css (you asked for it");
+  expect(second).toContain("--radius: 4px");
+  expect(second).not.toContain("never-shown");
+  // 記録には、足して見せた物と、2回分を足したトークンが残る
+  expect(done.notes[0]?.note).toMatchObject({ is: "ai", shown: ["src/Card.tsx", "src/theme.css"], usage: { input: 20, output: 4 } });
+  const { rmSync } = await import("node:fs");
+  rmSync(join(kept, "1.txt"));
+  const twice = await askClaudeOnce(needsThen("NEED src/other.ts"), place);
+  expect(twice).toMatchObject({ state: "failed", code: CARD });
+  expect(twice.said).toContain("見たいファイルを2回たずねた");
+}, 60_000);
 test("当てられない頼みは「直していない」になり、コードは変わらない", async () => {
   let asked = false;
   const r = await withMirror(CARD, async (say, _file, state) => {
