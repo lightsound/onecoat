@@ -113,6 +113,11 @@ jobs:
           sleep 40
           shot plain
           windows windows-plain
+          # 見本アプリを起こす役（node）が動いて、待っているか。秘密の名前を知らないので、答えは 403 になるのが正しい
+          echo "::notice title=mirror::起こす役: $(pgrep -fl 'mirror/host.mjs' | cut -c1-160 | tr '\n' ' ')"
+          port="$(lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | awk '$1=="node"{print $9}' | sed 's/.*://' | sort -u | head -1)"
+          echo "::notice title=mirror::待っている番号: ${port:-なし} / 取りに行った答え: $(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:${port:-1}/" || true)"
+          echo "::notice title=mirror::写しの中: $(ls "${HOME}/Library/Application Support/Onecoat/sample/tournament" | tr '\n' ' ') / 命令: $(ls "${HOME}/Library/Application Support/Onecoat/sample/tournament/node_modules/.bin/" | tr '\n' ' ') / 控え: $(ls "${HOME}/Library/Caches/Onecoat/mirror/"*/ 2>/dev/null | tr '\n' ' ')"
           # 見本アプリが映るまでに時間がかかることがある。もう少し待って、もう1枚撮る
           sleep 30
           shot plain-later
