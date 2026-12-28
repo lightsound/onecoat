@@ -17,17 +17,32 @@ const PURE_NG = new Set(["fetch", "process", "Bun", "setTimeout", "setInterval",
 export default { meta: { name: "place" }, rules: {
   box: { create(c) {
     const me = boxOf(c.filename); if (!me || TEST.test(c.filename)) return {};
+    const inSrc = me.startsWith("src/");
+    const say = (n, t) => c.report({ node: n, message: t });
+    // 外の部品。src の中は、使えない物だけを言う（細かい決まりは ui-rules.mjs）。ほかの箱は、許した物だけ
+    const part = (n, s) => {
+      if (inSrc) { if ((me === "src/data" ? /^(effect|bun)/ : /^(effect|bun|mygo-runtime|@tool)/).test(s)) say(n, `${me} では ${s} を使わない。`); return; }
+      if (!BOX[me].out?.test(s)) say(n, `${me} では外の部品 ${s} を使わない。`);
+    };
+    // 読み込む先の箱。箱の中のファイルでも、箱のフォルダーそのものでも見つける
+    const target = (s) => { const at = path.resolve(path.dirname(c.filename), s); return { file: path.relative(root, at).replaceAll("\\", "/"), box: boxOf(at) ?? boxOf(at + "/") }; };
+    // ほかの箱。許した箱は読める。「:type」の箱は、型だけ読める
+    const other = (n, box, typeOnly) => {
+      const ok = BOX[me].from; if (ok.includes(box)) return;
+      if (ok.includes(box + ":type")) { if (!typeOnly) say(n, `${me} から ${box} は型だけ読める。import type と書く。`); return; }
+      say(n, `${me} から ${box} は読み込めない。${box === "contract" ? "" : "言葉は contract/ に置き、つなぐのは core/main.ts か src/app。"}`);
+    };
+    // 同じ箱の中と、src の中どうし（ui-rules.mjs が見る）は、ここでは見ない
+    const mine = (box) => box === me || (inSrc && box.startsWith("src/"));
     const see = (n, typeOnly) => {
       const s = n.source?.value; if (typeof s !== "string") return;
-      const say = (t) => c.report({ node: n, message: t });
-      if (!s.startsWith(".")) { if (me.startsWith("src/")) { if (me === "src/data" ? /^(effect|bun)/.test(s) : /^(effect|bun|mygo-runtime|@tool)/.test(s)) say(`${me} では ${s} を使わない。`); return; } if (!BOX[me].out?.test(s)) say(`${me} では外の部品 ${s} を使わない。`); return; }
-      const to = boxOf(path.resolve(path.dirname(c.filename), s) + "/"), to2 = boxOf(path.resolve(path.dirname(c.filename), s));
+      if (!s.startsWith(".")) return part(n, s);
+      const to = target(s);
       // 箱の外でも、名前を書いて許したファイルは読める（コードを読む道具 mirror/read.mjs だけ。Yukuを呼ぶ所を1つにするため）
-      if (BOX[me].from?.includes(path.relative(root, path.resolve(path.dirname(c.filename), s)).replaceAll("\\", "/"))) return;
-      const box = to2 ?? to; if (!box || box === me || (me.startsWith("src/") && box.startsWith("src/"))) { if (!box && !me.startsWith("src/")) say(`${me} から ${s} は読み込めない。`); return; }
-      const ok = BOX[me].from; if (ok.includes(box)) return;
-      if (ok.includes(box + ":type")) { if (!typeOnly) say(`${me} から ${box} は型だけ読める。import type と書く。`); return; }
-      say(`${me} から ${box} は読み込めない。${box === "contract" ? "" : "言葉は contract/ に置き、つなぐのは core/main.ts か src/app。"}`);
+      if (BOX[me].from.includes(to.file)) return;
+      // 箱でない場所: src の中からは ui-rules.mjs が見る。ほかの箱からは読めない
+      if (!to.box) { if (!inSrc) say(n, `${me} から ${s} は読み込めない。`); return; }
+      if (!mine(to.box)) other(n, to.box, typeOnly);
     };
     return { ImportDeclaration(n) { see(n, n.importKind === "type" || (n.specifiers.length > 0 && n.specifiers.every((x) => x.importKind === "type"))); }, ExportNamedDeclaration(n) { see(n, n.exportKind === "type"); }, ExportAllDeclaration(n) { see(n, n.exportKind === "type"); }, ImportExpression(n) { c.report({ node: n, message: "箱の外を、あとから読み込まない。" }); } };
   } },
