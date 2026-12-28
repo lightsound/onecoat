@@ -73,6 +73,37 @@ export function evidence(root) {
     transformIndexHtml: { order: "pre", handler: () => [{ tag: "script", injectTo: "head-prepend", children: IN_FRAME }] },
   };
 
+  /** 材料1つの指紋。作っている間に変わった材料は「?」を付ける。材料に数えない物は undefined */
+  const depPrint = (d, k) => {
+    const st = fs.existsSync(d) ? fs.statSync(d) : undefined;
+    if (!st?.isFile()) return undefined;
+    const h = printOfFile(d);
+    const same = d in k.pre ? k.pre[d] === h : st.mtimeMs < k.t - 5;
+    return same ? h : "?" + h;
+  };
+  /** 前は材料だったのに今は無い物は「まだ」と名乗る */
+  const withGone = (id, deps) => {
+    const ever = had.get(id) ?? new Set();
+    had.set(id, ever);
+    for (const g of ever) if (!(g in deps)) deps[g] = "?gone";
+    for (const g in deps) ever.add(g);
+    return deps;
+  };
+  /** CSSは、自分だけでなく材料の指紋も名乗る。その材料の一覧を作り、使った材料を覚える */
+  const cssDeps = (id, f, k, imports) => {
+    const deps = {};
+    const files = [];
+    for (const d of imports) {
+      const g = mine(d);
+      const h = g && g !== f && !g.includes("*") ? depPrint(d, k) : undefined;
+      if (h === undefined) continue;
+      files.push(d);
+      deps[g] = h;
+    }
+    used.set(id, files);
+    return withGone(id, deps);
+  };
+
   const out = {
     name: "onecoat-evidence-out",
     enforce: "post",
@@ -86,25 +117,7 @@ export function evidence(root) {
           const accepts = code.includes("import.meta.hot.accept(") ? "/" + f : "";
           return { code: `${code}\n;globalThis.__ev?.(${JSON.stringify(f)},${JSON.stringify(k.h)},undefined,${JSON.stringify(accepts)},import.meta.hot,import.meta.url);`, map: null };
         }
-        // CSSは、自分だけでなく材料の指紋も名乗る。作っている間に変わった材料は「?」を付ける
-        const deps = {};
-        const files = [];
-        for (const d of this._addedImports ?? []) {
-          const g = mine(d);
-          if (!g || g === f || g.includes("*") || !fs.existsSync(d)) continue;
-          const st = fs.statSync(d);
-          if (!st.isFile()) continue;
-          files.push(d);
-          const h = printOfFile(d);
-          const same = d in k.pre ? k.pre[d] === h : st.mtimeMs < k.t - 5;
-          deps[g] = same ? h : "?" + h;
-        }
-        // 前は材料だったのに今は無い物は「まだ」と名乗る
-        const ever = had.get(id) ?? new Set();
-        had.set(id, ever);
-        for (const g of ever) if (!(g in deps)) deps[g] = "?gone";
-        for (const g in deps) ever.add(g);
-        used.set(id, files);
+        const deps = cssDeps(id, f, k, this._addedImports ?? []);
         if (!code.includes("__vite__updateStyle")) return; // <link> で読む形（?direct）は、別に扱う
         return { code: `${code}\n;globalThis.__ev?.(${JSON.stringify(f)},${JSON.stringify(k.h)},${JSON.stringify(deps)});`, map: null };
       },
