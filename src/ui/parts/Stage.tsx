@@ -16,8 +16,8 @@ export type Mirrored = {
   /** 枠の上を押した。frame は、その枠の中の窓。x と y は、枠の中の場所。枠の無い所を押したら null */
   onPoint?: (hit: { id: string; frame: Window; x: number; y: number } | null) => void;
 };
-/** キャンバス。中の描き方は stage/ が持つ（地図の部品と同じ扱い）。WebGPUもWebGLも使えないときは failed の文を出す */
-export function Stage(props: { label: string; cells: readonly Cell[]; failed: string } & Mirrored) {
+/** キャンバス。中の描き方は stage/ が持つ（地図の部品と同じ扱い）。WebGPUもWebGLも使えないときは failed の文を出す。映す物を読めなかったときは lost の文を出す */
+export function Stage(props: { label: string; cells: readonly Cell[]; failed: string; lost?: string | null } & Mirrored) {
   // 枠の番号 → 枠そのもの（押した所を、枠の中へ伝えるため）
   const frames = new Map<number, HTMLIFrameElement>();
   const [canvas, setCanvas] = createSignal<HTMLCanvasElement | null>(null);
@@ -137,10 +137,12 @@ export function Stage(props: { label: string; cells: readonly Cell[]; failed: st
       <For each={live()} keyed={(f) => f.slot}>
         {(f) => <Frame ref={(el) => frames.set(f().slot, el)} src={f().src} title={f().id} x={f().left} y={f().top} z={cam().z} w={CELL.w} h={CELL.h} />}
       </For>
-      <Show when={failed()}>
-        <p role="alert" class="absolute inset-0 grid place-items-center bg-page text-sub">
-          {props.failed}
-        </p>
+      <Show when={failed() ? props.failed : props.lost}>
+        {(why) => (
+          <p role="alert" class="absolute inset-0 grid place-items-center bg-page text-sub">
+            {why()}
+          </p>
+        )}
       </Show>
     </div>
   );

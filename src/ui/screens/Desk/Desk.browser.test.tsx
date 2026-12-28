@@ -39,6 +39,18 @@ test("キャンバスを描けないとき、描けないと文を出す", async
   vi.unstubAllGlobals();
   stop();
 });
+test("映すアプリを読み込めなかったとき、読み込めなかったと出す", async () => {
+  const el = document.createElement("div");
+  document.body.replaceChildren(el);
+  const [lost, setLost] = createSignal(false);
+  const stop = render(() => <Desk lang="ja" canvasName="c" cells={[]} side={null} mirrorLost={lost()} onReady={() => {}} />, el);
+  // 読めているうちは、何も言わない
+  await expect.poll(() => document.querySelector("canvas")).toBeTruthy();
+  expect(document.querySelector('[role="alert"]')).toBeNull();
+  setLost(true);
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toBe(text.ja.mirrorLost);
+  stop();
+});
 
 // ---- ここから下は、映すアプリを本当に起こして見る（確かめ用アプリ mirror/fixture の写し。checks/mirror-commands.ts） ----
 /** 映すアプリを起こし、作業机に3枚並べ、3枚とも動き出すまで待つ */

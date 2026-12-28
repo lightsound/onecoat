@@ -37,3 +37,13 @@ test("キャンバスが固まっていても、止めるは押せる", async ()
   expect(page.stopped).toEqual([[]]);
   page.stop();
 });
+test("動いている仕事を読み込めなかったとき、読み込めなかったと出す", async () => {
+  const el = document.createElement("div");
+  document.body.replaceChildren(el);
+  const stop = render(() => <Stop lang="ja" running={[]} lost onStop={() => {}} />, el);
+  await expect.poll(() => document.querySelector('[role="status"]')?.textContent).toBe(text.ja.lost);
+  // 「動いている仕事はありません」とは言わない。ボタンは押せるまま
+  const button = [...document.querySelectorAll("button")].find((b) => b.textContent === text.ja.stop);
+  expect(button?.disabled).toBe(false);
+  stop();
+});
