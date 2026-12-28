@@ -47,3 +47,17 @@ test("直したが見た目を確かめられなかったとき、そのこと�
   show({ ...相談が2件.args, asks: [{ id: "x", asked: "角を丸く", state: "done", said: "直しました", screens: [], unlooked: true }] });
   await expect.element(page.getByText("見た目は確かめられませんでした")).toBeVisible();
 });
+test("相談の一覧を読み込めなかったとき、読み込めなかったと出す", async () => {
+  show({ ...相談が2件.args, asks: [], asksLost: true });
+  await expect.element(page.getByText("相談の一覧を読み込めませんでした")).toBeVisible();
+  // 読めているときは、出さない
+  show(相談が2件.args);
+  await expect.element(page.getByRole("button", { name: "戻す" })).toBeVisible();
+  expect(page.getByText("相談の一覧を読み込めませんでした").elements()).toHaveLength(0);
+});
+test("直したあとの知らせを読み込めなかったとき、そのことを出す", async () => {
+  show({ ...相談が2件.args, codeLost: true });
+  await expect.element(page.getByText("直したあとの知らせを読み込めませんでした。", { exact: false })).toBeVisible();
+  // 相談の一覧は、そのまま出ている
+  await expect.element(page.getByRole("button", { name: "戻す" })).toBeVisible();
+});

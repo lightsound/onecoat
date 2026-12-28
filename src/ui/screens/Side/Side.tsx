@@ -15,6 +15,10 @@ export default function Side(props: {
   files: readonly FileNode[];
   /** 指している所。あれば、次の頼みはその所への頼みになる */
   target?: Target | null;
+  /** 相談の一覧を読めなかった */
+  asksLost?: boolean;
+  /** ツールが書いたコードの知らせを読めなかった */
+  codeLost?: boolean;
   onAsk: (text: string) => void;
   onUndo: (id: string) => void;
   onLink: (href: string) => void;
@@ -48,6 +52,12 @@ export default function Side(props: {
             </AskCard>
           )}
         </LongList>
+        <Show when={props.asksLost}>
+          <Hint tone="alert">{t().asksLost}</Hint>
+        </Show>
+        <Show when={props.codeLost}>
+          <Hint tone="alert">{t().codeLost}</Hint>
+        </Show>
         <Show when={props.target}>{(at) => <Hint>{t().target(at().file, at().line)}</Hint>}</Show>
         <form
           class="flex items-end gap-2"
