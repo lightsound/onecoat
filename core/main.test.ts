@@ -63,11 +63,10 @@ test("止めると、動いている仕事が止まり、戻したことにな�
       // 止めたあと、すぐ終わる仕事を頼んで、それが終わるまで待つ（その間に、止めた仕事が「直しました」に変わらないこと）
       await say(page({ t: "ask", id: "quick", text: "角を丸く" }));
     }
-    for (const r of rows(m) ?? []) {
-      states.push(`${r.id} ${r.state}`);
-      if (r.id === "slow" && r.state === "thinking") await say({ t: "stop", run: "slow" });
-      if (r.id === "quick" && r.state === "done") await p.stdin.end();
-    }
+    const now = (rows(m) ?? []).map((r) => `${r.id} ${r.state}`);
+    states.push(...now);
+    if (now.includes("slow thinking")) await say({ t: "stop", run: "slow" });
+    if (now.includes("quick done")) await p.stdin.end();
   }
   expect(stopped).toEqual(["slow asked"]);
   expect(states).toContain("slow undone");
