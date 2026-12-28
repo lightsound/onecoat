@@ -96,6 +96,15 @@ export function whyFailed(said: string, code: number | null): string {
     return "Claude Codeにログインしていません。ターミナルで claude を開き、サブスクのアカウントでログインしてください";
   return `Claude Codeがうまく動きませんでした: ${why.slice(0, 300)}`;
 }
+/** 子プロセスの入り口に頼みを書いて閉じる。途中で切れても失敗にしない（外枠の記録に残す） */
+async function hand(stdin: { write: (text: string) => unknown; end: () => unknown }, prompt: string): Promise<void> {
+  try {
+    await stdin.write(prompt);
+    await stdin.end();
+  } catch (why) {
+    console.error("Claude Codeに頼みを渡しきれなかった（先に終わった）:", String(why));
+  }
+}
 /** Claude Codeを1回動かし、返事を待つ。うまくいかなければ、理由の文で失敗する。止められたら、子プロセスも止める。cwd は、空の作業用フォルダー */
 export const askClaude = (a: Asked, where: { readonly bin: string; readonly cwd: string }): Effect.Effect<Reply, string> =>
   Effect.tryPromise({
@@ -110,11 +119,11 @@ export const askClaude = (a: Asked, where: { readonly bin: string; readonly cwd:
         stderr: "pipe",
         signal,
       });
-      void child.stdin.write(a.prompt);
-      void child.stdin.end();
+      // 頼みを渡す。相手が読まずに終わると、書き込みが途中で切れる（EPIPE）。そのときも、相手の言った理由を読みに行く
+      const handed = hand(child.stdin, a.prompt);
       const read = streamReader();
       const first = await readAll(child.stdout, read, started);
-      const [code, err] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+      const [code, err] = await Promise.all([child.exited, new Response(child.stderr).text(), handed]);
       const done = read.done();
       if (!done || done.failed || code !== 0) throw new Error(whyFailed(done?.text || err, code));
       return { text: done.text, usage: done.usage, seconds: (performance.now() - started) / 1000, first };
