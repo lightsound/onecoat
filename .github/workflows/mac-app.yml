@@ -47,6 +47,14 @@ jobs:
         run: |
           export PATH="${PWD}/node_modules/.bin:${PATH}"
           bun run checks/pack.ts --selftest
+          # 仮: 包んだアプリは、Macの決まりで暗号なしの通信（自分のMacの中の x.localhost も）を断られる疑いがある。
+          # アプリの設定にその許しが無いときだけ、ここで足して署名し直す。mygo.config.ts に入れたら、この段は何もしなくなる。
+          plist="build/app/darwin-arm64/Onecoat.app/Contents/Info.plist"
+          if ! plutil -extract NSAppTransportSecurity json -o - "${plist}" >/dev/null 2>&1; then
+            plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true,"NSExceptionDomains":{"localhost":{"NSExceptionAllowsInsecureHTTPLoads":true,"NSIncludesSubdomains":true}}}' "${plist}"
+            codesign --force --deep -s - build/app/darwin-arm64/Onecoat.app
+            echo "::notice title=ats::アプリの設定に、自分のMacの中だけ暗号なしの通信を許す行を、ここで足した（仮）"
+          fi
           app="${PWD}/build/app/darwin-arm64/Onecoat.app"
           out="${RUNNER_TEMP}/selftest.txt"
           # この道で起こしたアプリには、画面全体を撮る許可が無い。通しの確かめの「隠れ」は飛ばし（SELFTEST_NO_SCREEN）、下の段で外から撮って見る
@@ -137,6 +145,14 @@ jobs:
           export PATH="${PWD}/node_modules/.bin:${PATH}"
           rm -rf "${HOME}/Library/Application Support/Onecoat"
           bun run checks/pack.ts
+          # 仮: 包んだアプリは、Macの決まりで暗号なしの通信（自分のMacの中の x.localhost も）を断られる疑いがある。
+          # アプリの設定にその許しが無いときだけ、ここで足して署名し直す。mygo.config.ts に入れたら、この段は何もしなくなる。
+          plist="build/app/darwin-arm64/Onecoat.app/Contents/Info.plist"
+          if ! plutil -extract NSAppTransportSecurity json -o - "${plist}" >/dev/null 2>&1; then
+            plutil -insert NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true,"NSExceptionDomains":{"localhost":{"NSExceptionAllowsInsecureHTTPLoads":true,"NSIncludesSubdomains":true}}}' "${plist}"
+            codesign --force --deep -s - build/app/darwin-arm64/Onecoat.app
+            echo "::notice title=ats::アプリの設定に、自分のMacの中だけ暗号なしの通信を許す行を、ここで足した（仮）"
+          fi
           app="${PWD}/build/app/darwin-arm64/Onecoat.app"
           ditto -c -k --keepParent "${app}" "${RUNNER_TEMP}/Onecoat.zip"
           echo "::notice title=size::アプリ $(du -sh "${app}" | cut -f1) / zip $(du -sh "${RUNNER_TEMP}/Onecoat.zip" | cut -f1) / 本体 $(du -sh "${app}/Contents/Resources/core" | cut -f1) / 部品 $(du -sh "${app}/Contents/Resources/node_modules" | cut -f1)"
