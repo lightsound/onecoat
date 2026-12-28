@@ -9,22 +9,31 @@ export type Block =
   | { is: "table"; rows: Inline[][][] }
   | { is: "code"; text: string };
 // 日本語では **「角」**を のように、かっこのすぐ外に文字が続く。標準の決まりだと太字にならないので、足す
-const read = new Marked({
-  extensions: [
-    {
-      name: "strong",
-      level: "inline",
-      start: (s) => s.indexOf("**"),
-      tokenizer(s) {
-        const m = /^\*\*(?=\S)((?:[^*\n]|\*(?!\*))*?\S)\*\*(?!\*)/.exec(s);
-        return m ? { type: "strong", raw: m[0], text: m[1], tokens: this.lexer.inlineTokens(m[1]!) } : undefined;
+const CLOSED = /^\*\*(?=\S)((?:[^*\n]|\*(?!\*))*?\S)\*\*(?!\*)/;
+// 書いている途中だけ: まだ閉じていない太字は、今ある所までを太字にする。開いた印だけが届いた所では、印を見せない
+const OPEN = /^\*\*(?=\S)((?:[^*\n]|\*(?!\*))*?)\*?$/;
+const BARE = /^\*\*$/;
+const reader = (writing: boolean) =>
+  new Marked({
+    extensions: [
+      {
+        name: "strong",
+        level: "inline",
+        start: (s) => s.indexOf("**"),
+        tokenizer(s) {
+          const m = CLOSED.exec(s) ?? (writing ? OPEN.exec(s) : null);
+          if (m) return { type: "strong", raw: m[0], text: m[1], tokens: this.lexer.inlineTokens(m[1]!) };
+          return writing && BARE.test(s) ? { type: "text", raw: s, text: "" } : undefined;
+        },
       },
-    },
-  ],
-});
+    ],
+  });
+const read = reader(false);
+const readWriting = reader(true);
 const plain = (t: Token): string => ("tokens" in t && t.tokens ? t.tokens.map(plain).join("") : "text" in t ? String(t.text) : t.raw);
 function inline(tokens: readonly Token[] = []): Inline[] {
   return tokens.flatMap((t): Inline[] => {
+    if (t.type === "text" && t.raw !== "" && t.text === "") return [];
     if (t.type === "strong") return [{ is: "strong", text: plain(t) }];
     if (t.type === "codespan") return [{ is: "code", text: plain(t) }];
     if (t.type === "br") return [{ is: "break", text: "" }];
@@ -52,4 +61,6 @@ const shape = (tokens: readonly Token[]): Block[] =>
     const parts: Inline[] = "tokens" in t && t.tokens ? inline(t.tokens) : [{ is: "text", text: t.raw }];
     return [t.type === "heading" ? { is: "head", parts } : { is: "p", parts }];
   });
-export const blocks = (source: string, writing = false): Block[] => shape(read.lexer(writing ? remend(source, { linkMode: "text-only" }) : source));
+export const blocks = (source: string, writing = false): Block[] =>
+  // 太字は、上の決まり（日本語のかっこ）を知っているこちらで閉じる。remendに任せると、閉じた太字のあとに余分な印を足してしまう
+  writing ? shape(readWriting.lexer(remend(source, { linkMode: "text-only", bold: false }))) : shape(read.lexer(source));
