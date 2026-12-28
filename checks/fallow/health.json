@@ -139,11 +139,6 @@
           "count": 1
         }
       },
-      "checks/whole.ts\u0000told": {
-        "crap_high": {
-          "count": 1
-        }
-      },
       "core/io/edits.test.ts\u0000broken": {
         "complexity_high": {
           "count": 1
@@ -166,14 +161,6 @@
         }
       },
       "core/main.test.ts\u0000test(\"止めると、動いている仕事が止まり、戻したことになる（遅れて「直しました」にならな...\")": {
-        "complexity_high": {
-          "count": 1
-        },
-        "crap_high": {
-          "count": 1
-        }
-      },
-      "core/main.test.ts\u0000test(\"頼む → 直した → 戻す が、1バイトずつ届いても通る\")": {
         "complexity_moderate": {
           "count": 1
         },
@@ -182,9 +169,6 @@
         }
       },
       "core/main.test.ts\u0000withMirror": {
-        "complexity_moderate": {
-          "count": 1
-        },
         "crap_moderate": {
           "count": 1
         }
@@ -200,14 +184,6 @@
         }
       },
       "src/data/copy.ts\u0000hear": {
-        "crap_moderate": {
-          "count": 1
-        }
-      },
-      "src/data/world.test.ts\u0000<arrow>": {
-        "complexity_moderate": {
-          "count": 1
-        },
         "crap_moderate": {
           "count": 1
         }
@@ -337,11 +313,6 @@
         "cognitive": 5,
         "lines": 7
       },
-      "checks/whole.ts\u0000told": {
-        "cyclomatic": 9,
-        "cognitive": 1,
-        "lines": 10
-      },
       "core/io/edits.test.ts\u0000broken": {
         "cyclomatic": 17,
         "cognitive": 27,
@@ -353,24 +324,19 @@
         "lines": 60
       },
       "core/io/fix.ts\u0000attempt": {
-        "cyclomatic": 11,
-        "cognitive": 13,
-        "lines": 24
+        "cyclomatic": 12,
+        "cognitive": 15,
+        "lines": 28
       },
       "core/main.test.ts\u0000test(\"止めると、動いている仕事が止まり、戻したことになる（遅れて「直しました」にならな...\")": {
-        "cyclomatic": 13,
-        "cognitive": 29,
-        "lines": 43
-      },
-      "core/main.test.ts\u0000test(\"頼む → 直した → 戻す が、1バイトずつ届いても通る\")": {
         "cyclomatic": 10,
-        "cognitive": 22,
-        "lines": 40
+        "cognitive": 16,
+        "lines": 32
       },
       "core/main.test.ts\u0000withMirror": {
-        "cyclomatic": 13,
-        "cognitive": 22,
-        "lines": 55
+        "cyclomatic": 10,
+        "cognitive": 15,
+        "lines": 54
       },
       "core/rules/tags.ts\u0000<arrow>": {
         "cyclomatic": 12,
@@ -387,15 +353,10 @@
         "cognitive": 11,
         "lines": 22
       },
-      "src/data/world.test.ts\u0000<arrow>": {
-        "cyclomatic": 10,
-        "cognitive": 16,
-        "lines": 14
-      },
       "src/data/world.test.ts\u0000world": {
         "cyclomatic": 23,
         "cognitive": 28,
-        "lines": 74
+        "lines": 66
       },
       "src/ui/lib/markdown.ts\u0000<arrow>": {
         "cyclomatic": 12,

@@ -5,6 +5,8 @@ export type Seen = { file: string; view: string; name: string };
 export const SETTINGS = {
   fix: { model: "claude-opus-5-6", effort: "low", retry: "medium" },
 } as const;
+/** 指示の版（19番の記録に残す。下の文を変えたら、上げる） */
+export const PROMPT_VERSION = "fix-1";
 const SYSTEM = `You edit UI code for a product built with SolidJS 2.0, TypeScript and Tailwind 4. A person pointed at one place on the screen and asked for a small change.
 Rules
 - Change only what was asked. Keep everything else exactly as it is.

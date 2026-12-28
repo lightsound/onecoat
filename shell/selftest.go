@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -156,6 +157,10 @@ func selftest(w *mygo.Window, loaded <-chan struct{}, stop *mygo.Window) {
 		}
 	}
 	if why := stopWhenFrozen(w, stop); why != "" {
+		fmt.Println("通しでだめ:", why)
+		os.Exit(1)
+	}
+	if why := coreComesBack(w, stop); why != "" {
 		fmt.Println("通しでだめ:", why)
 		os.Exit(1)
 	}
@@ -457,6 +462,55 @@ func stopWhenFrozen(w, stop *mygo.Window) string {
 	return ""
 }
 
+// askFor は、text を頼み、その頼みが画面に出るまで待つ（5秒まで）。
+const askFor = `
+const area=document.querySelector("textarea"); if(!area) return "欄がない";
+Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value").set.call(area,%q);area.dispatchEvent(new InputEvent("input",{bubbles:true}));
+await new Promise(r=>setTimeout(r,30)); document.querySelector("form button").click();
+for(let i=0;i<200;i++){if([...document.querySelectorAll("article")].some(a=>a.innerText.includes(%q)))return "ok";await new Promise(r=>setTimeout(r,25))}
+return "頼みが出ない";`
+
+// undoneSoon は、word の入った頼みが「戻しました」になるまで待つ（20秒まで）。
+const undoneSoon = `
+const mine=()=>[...document.querySelectorAll("article")].find(a=>a.innerText.includes(%q))?.innerText??"";
+for(let i=0;i<800;i++){if(mine().includes("戻しました"))return "ok";await new Promise(r=>setTimeout(r,25))}
+return "戻したことになっていない: "+mine();`
+
+// coreComesBack は、本体が固まっているときに「止める」を押すと、外枠が落として起こし直すかを見る（15番）。
+// にせのAIに30秒かかる頼みをし、本体を止める（SIGSTOP。生きているが、何も答えない）。止めるボタンの窓で止めるを押す。
+// 本体は0.3秒答えないので、外枠が落として起こし直す。起きた本体が、途中の頼みを「戻しました」にし、そのあとの新しい頼みを受け取れば、合格。
+func coreComesBack(w, stop *mygo.Window) string {
+	const slow, again = "ゆっくり色を変えて", "起こし直したあとの頼み"
+	if v, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(askFor, slow, "色を変えて")); err != nil || v != "ok" {
+		return fmt.Sprint("起こし直す: 頼めない ", v, err)
+	}
+	// ここまでに落とした回数（重いMacでは、前の確かめの「止める」で、もう落としていることがある。それは決まりどおり）
+	before := coreKills()
+	old := corePid.Load()
+	if err := syscall.Kill(int(old), syscall.SIGSTOP); err != nil {
+		return fmt.Sprint("起こし直す: 本体を固められない ", err)
+	}
+	from := time.Now()
+	if pressed, err := mygo.EvalAs[string](stop.Page(), stopPress); err != nil || !strings.HasPrefix(pressed, "ok") {
+		return fmt.Sprint("起こし直す: 止めるを押せない ", pressed, err)
+	}
+	took := time.Since(from)
+	if v, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(undoneSoon, "色を変えて")); err != nil || v != "ok" {
+		return fmt.Sprint("起こし直す: ", v, err)
+	}
+	if corePid.Load() == old {
+		return "起こし直す: 本体が替わっていない"
+	}
+	if v, err := mygo.EvalAs[string](w.Page(), fmt.Sprintf(askFor, again, again)); err != nil || v != "ok" {
+		return fmt.Sprint("起こし直す: 起こし直したあとに頼めない ", v, err)
+	}
+	if n := coreKills(); n != before+1 {
+		return fmt.Sprint("起こし直す: 落とすのは1回のはずが、", n-before, "回")
+	}
+	fmt.Println("起こし直す: 本体が固まっている間に止めるを押すと、", took.Round(10*time.Millisecond), "で止まり、途中の頼みは「戻しました」になり、次の頼みも受け取った（それまでに落とした回数", before, "）")
+	return ""
+}
+
 // frameStates は、枠に word を言い、返ってきた状態の知らせを集める（同じ知らせは1つにまとめ、枚数を数える）。
 // 全部の枠が答えるまで、5秒まで待つ（GitHubが貸すMacで、0.4秒では1枚も答えないことがあった）。
 func frameStates(w *mygo.Window, word string) (map[string]float64, error) {
@@ -476,9 +530,15 @@ for(let i=0;i<100&&heard<frames.length;i++)await new Promise(r=>setTimeout(r,50)
 // 残り方は測って出すだけで、合否にしない。落とすのは、状態を作れない、直しても枠が変わらない、のどちらか。
 func stateKept(w *mygo.Window, file string, n float64) string {
 	const made = "part:part-v1 inner:2 side:4 typed:abc open:true"
-	before, err := frameStates(w, "fixture-state-set")
-	if err != nil || before[made] < n {
-		return fmt.Sprint("状態: 直す前の状態を作れない ", before, err)
+	// 全部の枠が状態を作るまで、何度か言う（枠の中のアプリは、2回目からは作り直さずに、今の状態を答える）。
+	// GitHubが貸すMacで、1回だけ言う形では、8枚のうち1枚しか答えないことがあった
+	var before map[string]float64
+	var err error
+	for start := time.Now(); before[made] < n; {
+		before, err = frameStates(w, "fixture-state-set")
+		if err != nil || time.Since(start) > 30*time.Second {
+			return fmt.Sprint("状態: 直す前の状態を作れない ", before, err)
+		}
 	}
 	code, err := os.ReadFile(file)
 	if err != nil || !bytes.Contains(code, []byte("part-v1")) {

@@ -24,6 +24,7 @@
   // 開発用の入口（配るアプリには入らない）。全部の確かめ（checks/tasks.ts）や設定から、命令や文字の名前で呼ばれる
   "supportEntry": [
     "checks/bindings.ts",
+    "checks/notes.ts", // 直しの記録（19番）を表にして出す道具。人やAIが手で動かす
     "checks/gen-go.ts",
     "checks/guard.ts", // bunfig.toml が呼ぶ番人
     "checks/parts-check.ts",
@@ -293,8 +294,8 @@
       "rules": { "test-only-export": "off" },
     },
     {
-      // 画面のテストが使う命令（映すアプリを起こす、直す）と小道具。テストの設定（vitest.config.ts）とテストだけが読むのが正しい
-      "files": ["checks/mirror-commands.ts", "checks/browser-kit.ts"],
+      // テストが使う命令（映すアプリを起こす、直す）と小道具（画面のテスト用、本体を起こすテスト用）。テストの設定（vitest.config.ts）とテストだけが読むのが正しい
+      "files": ["checks/mirror-commands.ts", "checks/browser-kit.ts", "checks/core-kit.ts"],
       "rules": { "test-only-export": "off", "test-only-file": "off" },
     },
     {

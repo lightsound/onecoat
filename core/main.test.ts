@@ -2,9 +2,16 @@
 import { expect, test } from "bun:test";
 import { Schema } from "effect";
 import { Down } from "../contract/page";
-import { ToShell } from "../contract/shell";
-const read = Schema.decodeUnknownSync(Schema.fromJsonString(ToShell));
+import type { ToShell } from "../contract/shell";
+import { heard } from "../checks/core-kit";
+import { readNotes } from "./io/store";
 const readPage = Schema.decodeUnknownSync(Schema.fromJsonString(Down));
+/** 画面あての知らせが「頼みごとの一覧」なら、その一覧。ほかの知らせは null */
+function rows(m: ToShell) {
+  if (m.t !== "page") return null;
+  const d = readPage(m.body);
+  return d.t === "rows" ? d.runs : null;
+}
 test("頼む → 直した → 戻す が、1バイトずつ届いても通る", async () => {
   const p = Bun.spawn(["bun", Bun.fileURLToPath(new URL("./main.ts", import.meta.url)), ":memory:"], { stdin: "pipe", stdout: "pipe", stderr: "inherit" });
   const said: string[] = [];
@@ -17,29 +24,20 @@ test("頼む → 直した → 戻す が、1バイトずつ届いても通る",
     }
   };
   const page = (m: unknown) => ({ t: "page", page: 1, body: JSON.stringify(m) });
-  let rest = "";
-  const text = new TextDecoder();
   let state = "";
-  for await (const chunk of p.stdout) {
-    rest += text.decode(chunk, { stream: true });
-    const lines = rest.split("\n");
-    rest = lines.pop() ?? "";
-    for (const l of lines) {
-      const m = read(l);
-      if (m.t === "ready") {
-        await say(page({ t: "have", v: 0 }));
-        await say(page({ t: "ask", id: "a", text: "角を丸く🎨" }), true);
-      }
-      if (m.t !== "page") continue;
-      const d = readPage(m.body);
-      if (d.t !== "rows") continue;
-      for (const r of d.runs) {
-        said.push(r.asked);
-        state = r.state;
-      }
-      if (state === "done") await say(page({ t: "undo", id: "a" }));
-      if (state === "undone") await p.stdin.end();
+  for await (const m of heard(p.stdout)) {
+    if (m.t === "ready") {
+      await say(page({ t: "have", v: 0 }));
+      await say(page({ t: "ask", id: "a", text: "角を丸く🎨" }), true);
     }
+    const runs = rows(m);
+    if (!runs) continue;
+    for (const r of runs) {
+      said.push(r.asked);
+      state = r.state;
+    }
+    if (state === "done") await say(page({ t: "undo", id: "a" }));
+    if (state === "undone") await p.stdin.end();
   }
   expect(state).toBe("undone");
   expect(new Set(said)).toEqual(new Set(["角を丸く🎨"]));
@@ -54,32 +52,21 @@ test("止めると、動いている仕事が止まり、戻したことにな�
   const page = (m: unknown) => ({ t: "page", page: 1, body: JSON.stringify(m) });
   const states: string[] = [];
   const stopped: string[] = [];
-  let rest = "";
-  const text = new TextDecoder();
-  for await (const chunk of p.stdout) {
-    rest += text.decode(chunk, { stream: true });
-    const lines = rest.split("\n");
-    rest = lines.pop() ?? "";
-    for (const l of lines) {
-      const m = read(l);
-      if (m.t === "ready") {
-        await say(page({ t: "have", v: 0 }));
-        // 30秒かかる仕事（にせのAI）を頼む
-        await say(page({ t: "ask", id: "slow", text: "ゆっくり直す" }));
-      }
-      if (m.t === "stopped") {
-        stopped.push(`${m.run} ${m.reason}`);
-        // 止めたあと、すぐ終わる仕事を頼んで、それが終わるまで待つ（その間に、止めた仕事が「直しました」に変わらないこと）
-        await say(page({ t: "ask", id: "quick", text: "角を丸く" }));
-      }
-      if (m.t !== "page") continue;
-      const d = readPage(m.body);
-      if (d.t !== "rows") continue;
-      for (const r of d.runs) {
-        states.push(`${r.id} ${r.state}`);
-        if (r.id === "slow" && r.state === "thinking") await say({ t: "stop", run: "slow" });
-        if (r.id === "quick" && r.state === "done") await p.stdin.end();
-      }
+  for await (const m of heard(p.stdout)) {
+    if (m.t === "ready") {
+      await say(page({ t: "have", v: 0 }));
+      // 30秒かかる仕事（にせのAI）を頼む
+      await say(page({ t: "ask", id: "slow", text: "ゆっくり直す" }));
+    }
+    if (m.t === "stopped") {
+      stopped.push(`${m.run} ${m.reason}`);
+      // 止めたあと、すぐ終わる仕事を頼んで、それが終わるまで待つ（その間に、止めた仕事が「直しました」に変わらないこと）
+      await say(page({ t: "ask", id: "quick", text: "角を丸く" }));
+    }
+    for (const r of rows(m) ?? []) {
+      states.push(`${r.id} ${r.state}`);
+      if (r.id === "slow" && r.state === "thinking") await say({ t: "stop", run: "slow" });
+      if (r.id === "quick" && r.state === "done") await p.stdin.end();
     }
   }
   expect(stopped).toEqual(["slow asked"]);
@@ -125,30 +112,22 @@ async function withMirror(
   const states = new Map<string, string>();
   const said = new Map<string, string>();
   const kept = new Map<string, boolean>();
-  let rest = "";
-  const text = new TextDecoder();
-  for await (const chunk of p.stdout) {
-    rest += text.decode(chunk, { stream: true });
-    const lines = rest.split("\n");
-    rest = lines.pop() ?? "";
-    let end = false;
-    for (const l of lines) {
-      const m = read(l);
-      if (m.t === "ready") await say({ t: "have", v: 0 });
-      if (m.t !== "page") continue;
-      const d = readPage(m.body);
-      if (d.t !== "rows") continue;
-      for (const r of d.runs) {
-        states.set(r.id, r.state);
-        said.set(r.id, r.said);
-        kept.set(r.id, r.kept === true);
-      }
-      end ||= await script(say, file, (id) => states.get(id));
+  let end = false;
+  for await (const m of heard(p.stdout)) {
+    if (m.t === "ready") await say({ t: "have", v: 0 });
+    const runs = rows(m);
+    if (!runs) continue;
+    for (const r of runs) {
+      states.set(r.id, r.state);
+      said.set(r.id, r.said);
+      kept.set(r.id, r.kept === true);
     }
+    if (end) continue;
+    end = await script(say, file, (id) => states.get(id));
     if (end) await p.stdin.end();
   }
   expect(await p.exited).toBe(0);
-  const result = { code: readFileSync(file, "utf8"), states, said, kept, left: readdirSync(join(dir, "tmp")) };
+  const result = { code: readFileSync(file, "utf8"), states, said, kept, left: readdirSync(join(dir, "tmp")), notes: readNotes(join(dir, "store.db")) };
   rmSync(dir, { recursive: true, force: true });
   return result;
 }
@@ -164,26 +143,39 @@ const CARD = `export function Card() {
   );
 }
 `;
-test("指した所を頼むと、コードのその所だけが変わり、戻すと元に戻る。その間に人が保存した別の行は残る", async () => {
+/**
+ * 指した所を直してもらい、直ったら、人が別の所を書き直して保存してから「戻す」を頼む、という筋書き。
+ * seen には、直った時のコードが入る。そのあとは、知らせが届くたびに over を呼び、true で終わる
+ */
+async function humanSavesThenUndo([from, to]: readonly [string, string], seen: string[], over: (state: (id: string) => string | undefined) => boolean) {
   const { writeFileSync, readFileSync } = await import("node:fs");
   let step = 0;
-  const seen: string[] = [];
-  const r = await withMirror(CARD, async (say, file, state) => {
-    if (step === 0) {
-      step = 1;
-      await say({ t: "ask", id: "a", text: "「rounded-sm」を「rounded-lg」に", at: { file: "src/Card.tsx", line: 8 } });
-    } else if (step === 1 && state("a") === "done") {
-      step = 2;
+  return async (say: (m: unknown) => Promise<void>, file: string, state: (id: string) => string | undefined) => {
+    if (step === 2) return over(state);
+    if (step === 0) await say({ t: "ask", id: "a", text: "「rounded-sm」を「rounded-lg」に", at: { file: "src/Card.tsx", line: 8 } });
+    else if (state("a") === "done") {
       seen.push(readFileSync(file, "utf8"));
-      // 人が、離れた行を直して保存する（すぐ隣の行だと、行ごとの突き合わせは「重なった」とみなし、戻さずに残す）
-      writeFileSync(file, readFileSync(file, "utf8").replace("部屋", "部屋の名前"));
+      writeFileSync(file, readFileSync(file, "utf8").replace(from, to));
       await say({ t: "undo", id: "a" });
-    } else if (step === 2 && state("a") === "undone") return true;
+    } else return false;
+    step++;
     return false;
-  });
+  };
+}
+test("指した所を頼むと、コードのその所だけが変わり、戻すと元に戻る。その間に人が保存した別の行は残る", async () => {
+  const seen: string[] = [];
+  // 人が、離れた行を直して保存する（すぐ隣の行だと、行ごとの突き合わせは「重なった」とみなし、戻さずに残す）
+  const r = await withMirror(CARD, await humanSavesThenUndo(["部屋", "部屋の名前"], seen, (state) => state("a") === "undone"));
   expect(seen[0]).toBe(CARD.replace("rounded-sm", "rounded-lg"));
   expect(r.code).toBe(CARD.replace("部屋", "部屋の名前"));
   expect(r.left).toEqual([]);
+  // 何を、どのAIで直し、どう終わったかが、記録に残る（19番）
+  expect(r.notes.map((n) => [n.id, n.note.is, "result" in n.note ? n.note.result : n.note.ai])).toEqual([
+    ["a", "ai", "stand-in"],
+    ["a", "end", "done"],
+    ["a", "undo", "undone"],
+  ]);
+  expect(r.notes[0]?.note).toMatchObject({ attempt: 1, kind: "fix", shown: ["src/Card.tsx"], usage: null });
 }, 10_000);
 /** 作業机のふりをして、指した所を直してもらう。書かれたら、「of 枚のうち ok 枚に映った」と答える。返すのは、最後の返事の文 */
 async function askAsDesk(of: number, ok: number) {
@@ -259,23 +251,14 @@ test("当てられない頼みは「直していない」になり、コード�
   expect(r.left).toEqual([]);
 }, 10_000);
 test("人がすぐ隣の行を書き直していたら、戻さずに残し、残したと知らせる。人の保存は消えない", async () => {
-  const { writeFileSync, readFileSync } = await import("node:fs");
-  let step = 0;
   const kept: (boolean | undefined)[] = [];
-  const r = await withMirror(CARD, async (say, file, state) => {
-    if (step === 0) {
-      step = 1;
-      await say({ t: "ask", id: "a", text: "「rounded-sm」を「rounded-lg」に", at: { file: "src/Card.tsx", line: 8 } });
-    } else if (step === 1 && state("a") === "done") {
-      step = 2;
-      writeFileSync(file, readFileSync(file, "utf8").replace("<p>3</p>", "<p>三</p>"));
-      await say({ t: "undo", id: "a" });
-    } else if (step === 2) {
+  const r = await withMirror(
+    CARD,
+    await humanSavesThenUndo(["<p>3</p>", "<p>三</p>"], [], () => {
       kept.push(true);
       return true;
-    }
-    return false;
-  });
+    }),
+  );
   expect(r.states.get("a")).toBe("done");
   expect(r.kept.get("a")).toBe(true);
   expect(kept).toEqual([true]);

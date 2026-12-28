@@ -1,6 +1,7 @@
 // AIに頼む所。ふだん（確かめ、試し）は、にせのAI。ONECOAT_AI=claude のときだけ、本物のClaude Codeに頼む（4番）。
 import { Effect } from "effect";
-import { fixPrompt, readReply, SETTINGS, type Seen } from "../rules/ask";
+import { fixPrompt, PROMPT_VERSION, readReply, SETTINGS, type Seen } from "../rules/ask";
+import type { Usage } from "../rules/notes";
 import { askClaude, findClaude } from "./claude";
 import type { Answer } from "./fix";
 /** 「AをBに」の形の頼みなら、指した所から下で最初に A のある行を、短い命令で直す。ほかは、直せないと言う */
@@ -20,28 +21,38 @@ const standIn = (text: string, shown?: Seen): Effect.Effect<Answer> =>
       : `**${text}** を直しました。\n\n- 変えた部品: \`Button\`\n- 使っている画面: 3枚`,
     screens: ["Bracket"],
     commands: shown ? commands(text, shown) : "",
+    meta: { ai: "stand-in", model: "-", effort: "-", prompt: "-", seconds: 0, usage: null },
   }).pipe(
     // 「ゆっくり」で始まる頼みは、30秒かかるふりをする（止めるボタンの確かめ用）
     Effect.delay(text.startsWith("ゆっくり") ? "30 seconds" : "20 millis"),
   );
 /** 本物のClaude Code。指した所があるときだけ直す。うまくいかないときは、失敗にせず、stop に理由を入れて返す */
 const real = (text: string, shown: Seen | undefined, problem: string | null, cwd: string): Effect.Effect<Answer> => {
-  const none = (stop: string): Answer => ({ said: "", screens: [], commands: "", stop });
+  const { model, effort, retry } = SETTINGS.fix;
+  const used = problem === null ? effort : retry;
+  const none = (stop: string, usage: Usage | null = null): Answer => ({
+    said: "",
+    screens: [],
+    commands: "",
+    stop,
+    meta: { ai: "claude", model, effort: used, prompt: PROMPT_VERSION, seconds: 0, usage },
+  });
   if (!shown) return Effect.succeed(none("まだ、指した所への頼みだけを直せます。画面の1か所を押して指してから、頼んでください"));
   const bin = findClaude(process.env);
   if (bin === null) return Effect.succeed(none("Claude Codeが見つかりません。ターミナルで claude が動くか確かめてください"));
-  const { model, effort, retry } = SETTINGS.fix;
-  return askClaude({ ...fixPrompt(text, shown, problem), model, effort: problem === null ? effort : retry }, { bin, cwd }).pipe(
+  return askClaude({ ...fixPrompt(text, shown, problem), model, effort: used }, { bin, cwd }).pipe(
     Effect.map((r): Answer => {
-      // 時間とトークンは、あとで記録に残す（19番）。今は、外枠の記録に1行出すだけ
-      console.error("Claude Code:", r.seconds.toFixed(1), "秒", JSON.stringify(r.usage));
       const read = readReply(r.text);
-      if ("question" in read) return none(`AIからの質問: ${read.question}`);
-      return { said: `**${text}** を直しました。\n\n- 変えたファイル: \`${shown.file}\``, screens: [], commands: read.commands };
+      if ("question" in read) return none(`AIからの質問: ${read.question}`, r.usage);
+      return { ...none("", r.usage), said: `**${text}** を直しました。\n\n- 変えたファイル: \`${shown.file}\``, commands: read.commands, stop: undefined };
     }),
     Effect.catch((why) => Effect.succeed(none(why))),
   );
 };
-/** AIに頼む。cwd は、Claude Codeを動かす空のフォルダー（無ければ、いつもにせのAI） */
-export const answer = (text: string, shown?: Seen, problem: string | null = null, cwd = "") =>
-  process.env["ONECOAT_AI"] === "claude" && cwd !== "" ? real(text, shown, problem, cwd) : standIn(text, shown);
+/** AIに頼む。cwd は、Claude Codeを動かす空のフォルダー（無ければ、いつもにせのAI）。かかった秒数を、記録用に添える */
+export const answer = (text: string, shown?: Seen, problem: string | null = null, cwd = ""): Effect.Effect<Answer> =>
+  Effect.suspend(() => {
+    const started = performance.now();
+    const asked = process.env["ONECOAT_AI"] === "claude" && cwd !== "" ? real(text, shown, problem, cwd) : standIn(text, shown);
+    return Effect.map(asked, (a) => (a.meta ? { ...a, meta: { ...a.meta, seconds: (performance.now() - started) / 1000 } } : a));
+  });
